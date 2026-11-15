@@ -43,11 +43,12 @@ int main(int argc, char** argv)
 	int32_t   gridW = GRID_W;
 	int32_t   gridH = GRID_H;
 	uint32_t  seed = 0xFFFFFFFF;
-    projType  proj = projType::EQUALEARTH;
+  projType  proj = projType::EQUALEARTH;
 	bool      viewPlates = true;
 	bool      drawGradicule = true;
 	bool      isPaused = false;
 	bool      stepOnce = false;
+	bool      drawPlateBorders = true;
 
 	int choice = -1;
 	int ret = EXIT_SUCCESS;
@@ -124,20 +125,23 @@ int main(int argc, char** argv)
 	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), "Spherical Tectonics (Equal Earth Projection)");
 	window.setFramerateLimit(60);
 
+	// (1) create and initialize tectonic plates
 	tectonics         tecPlates(cntPlates, gridW, gridH, &gen);
 
+	// (2) set up plate boundary data structure
+	sf::VertexArray plateBorders(sf::PrimitiveType::Lines);
+	sf::VertexArray cratonBorders(sf::PrimitiveType::Lines);
+
+	// (3) set up gradicule 
 	gradicule         grad(pproj);
 	std::vector<sf::VertexArray> gradicule;
 	buildGradicule(&grad, &gradicule);
 
-	int cntLatLines = 180.0f / grad.slices() + 1.0;   
-	int cntLonLines = 360.0f / grad.segments();       
-	sf::Color lineColor = sf::Color::Yellow;
-
+	// (4) set up tectonic grid of triangles
 	sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
 	vertexArray.resize(gridW * gridH * 6);
 
-	// set up display font
+	// (5) set up display font
 	sf::Font hudFont;
 	if (!hudFont.openFromFile(R"(C:\Users\geohu\AppData\Local\Microsoft\Windows\Fonts\intelone-mono-font-family-regular.ttf)")) 
 	{
@@ -148,16 +152,22 @@ int main(int argc, char** argv)
 	timeText.setCharacterSize(12);
 	timeText.setFillColor(sf::Color(220, 225, 235));
 
+	// (6) set of clock for independent timing of tectonics
 	sf::Clock simClock;
 	float_t accumulatorSec = 0.0f;
 	constexpr float_t FIXED_STEP_SEC = 1.0f / 30.0f;                 // 30 geological ticks per second
 	constexpr float_t MAX_FRAME_DT = 0.25f;                          // clamp to avoid 'spiral of death' on window drag
 
-
+	// start graphics loop....
 	while (window.isOpen())
 	{
 		float_t frameDt = std::min(simClock.restart().asSeconds(), MAX_FRAME_DT);
+		plateBorders.clear();                                                      // clear borders from last time step
+		cratonBorders.clear();
+		sf::Color borderColor(255, 255, 255, 180);                                 // semi-transparent white lines
+		sf::Color cratonOutlineColor(255, 220, 90, 220);                           // gold/amber outline for craton
 
+		// handle any windowing events
 		while (const auto event = window.pollEvent())
 		{
 			if (event->is<sf::Event::Closed>()) window.close();
@@ -172,13 +182,13 @@ int main(int argc, char** argv)
 					isPaused = true;
 					stepOnce = true;
 				}
+				else if (keyPressed->code == sf::Keyboard::Key::B) { drawPlateBorders = !drawPlateBorders; }
 				else if (keyPressed->code == sf::Keyboard::Key::Escape) window.close();
 				//if (keyPressed->code == sf::Keyboard::Key::R)
 				//{
 				//	grid.assign(GRID_W * GRID_H, Cell{});
 				//	initializeTectonics();
 				//}
-				// TODO : if window dimensions change should the projection class be notified - probably yes.
 			}
 			if (const auto* resized = event->getIf<sf::Event::Resized>())
 			{
@@ -225,7 +235,13 @@ int main(int argc, char** argv)
 				{
 					if (viewPlates)
 					{
-						cellColor = tecPlates.getPlateColor(c.plateId);   
+						cellColor = tecPlates.getPlateColor(c.plateId);  
+						if (c.isCraton)                                                   // lighten cell color if it part of a craton
+						{
+							cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
+							cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
+							cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
+						}
 					}
 					else
 					{
@@ -241,10 +257,16 @@ int main(int argc, char** argv)
 				float_t dLon = 2.0f * PI / gridW;
 				float_t dLat = PI / gridH;
 
-				auto c0 = pproj->convert(c.lat, c.lon);
-				auto c1 = pproj->convert(c.lat, c.lon + dLon);
-				auto c2 = pproj->convert(c.lat - dLat, c.lon);
-				auto c3 = pproj->convert(c.lat - dLat, c.lon + dLon);
+				float lonLeft = c.lon;
+				float lonRight = (x == gridW - 1) ? PI : std::min(static_cast<float_t>(PI), c.lon + dLon);
+				float latTop = c.lat;
+				float latBot = (y == gridH - 1) ? (-PI * 0.5f) : std::max(static_cast<float_t>(-PI) * 0.5f, c.lat - dLat);
+
+
+				auto c0 = pproj->convert(latTop, lonLeft);
+				auto c1 = pproj->convert(latTop, lonRight);
+				auto c2 = pproj->convert(latBot, lonLeft);
+				auto c3 = pproj->convert(latBot, lonRight);
 
 				sf::Vector2f p0 = { static_cast<float_t>(c0.first), static_cast<float_t>(c0.second) };
 				sf::Vector2f p1 = { static_cast<float_t>(c1.first), static_cast<float_t>(c1.second) };
@@ -259,20 +281,41 @@ int main(int argc, char** argv)
 				vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
 				vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
 				vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
+
+				// construct plate border (skip wrapping across the \pm 180 antimeridian
+				if (x + 1 < gridW)
+				{
+					cell rightCell = tecPlates.getCell(y * gridW + (x + 1));
+					if (c.plateId != rightCell.plateId)
+					{
+						plateBorders.append(sf::Vertex{ p1, borderColor });
+						plateBorders.append(sf::Vertex{ p3, borderColor });
+					}
+					else if (viewPlates && c.isCraton != rightCell.isCraton)
+					{
+						cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
+						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+					}
+				}
+
+				if (y + 1 < gridH)
+				{
+					cell bottomCell = tecPlates.getCell((y + 1) * gridW + x);
+					if (c.plateId != bottomCell.plateId)
+					{
+						plateBorders.append(sf::Vertex{ p2, borderColor });
+						plateBorders.append(sf::Vertex{ p3, borderColor });
+					}
+					else if (viewPlates && c.isCraton != bottomCell.isCraton)
+					{
+						cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
+						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+					}
+				}
 			}
 		}
 
-		window.clear(sf::Color(10, 12, 18));
-		window.draw(vertexArray);
-
-		if (drawGradicule)  // Z-order is determined by order of drawing, bug gradicule last so it is visible
-		{
-			for (sf::VertexArray& va : gradicule)
-			{
-				window.draw(va);
-			}
-		}
-		
+		// set up status string
 		char timeBuf[64];
 		std::snprintf(timeBuf, sizeof(timeBuf), "Elapsed:%.1f Myr [%s]", tecPlates.getElapsedTime(),
 			            (isPaused ? "PAUSED - S: step | P: resume" : "RUNNING - P: pause"));
@@ -283,8 +326,15 @@ int main(int argc, char** argv)
 		timeText.setPosition({ padding - bounds.position.x,
 			static_cast<float_t>(window.getSize().y) - bounds.size.y - bounds.position.y - padding });
 
+		window.clear(sf::Color(10, 12, 18));
+		window.draw(vertexArray);                             // Z-order is determined by order of drawing
+		if (drawPlateBorders) window.draw(cratonBorders);
+		if (drawPlateBorders) window.draw(plateBorders);
+		if (drawGradicule)  
+		{
+			for (sf::VertexArray& va : gradicule) window.draw(va);
+		}
 		window.draw(timeText);
-
 		window.display();
 	}
 
@@ -391,8 +441,9 @@ void showHelp(const char* name)
 {
 	std::cout << name << "A procedural terrain generator, based on plate tectonics.               " << std::endl;
 	std::cout << "Usage: " << name << " [options]  \nThe options are:                             " << std::endl;
-    std::cout << "d             increase the debug verbosity, can be used multiple times          " << std::endl;
+  std::cout << "d             increase the debug verbosity, can be used multiple times          " << std::endl;
 	std::cout << "g             toggle display of grid (also works during execution)              " << std::endl;
+	std::cout << "n <num>       sets the initial number of plates (default is 9)                  " << std::endl;
 	std::cout << "p             toggle display of plates (aslo works during execution)            " << std::endl;
 	std::cout << "P             sets the projection for the 2D map.  Currently accepts one of:    " << std::endl;
 	std::cout << "                  \"equalEath\", \"mollweide\"                                  " << std::endl;

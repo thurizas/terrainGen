@@ -40,13 +40,7 @@ const int NUM_PLATES = 9;
 
 
 
-struct cell
-{
-	uint8_t      plateId = 0xFF;                   // 0xFF : represent a cell not assigned to a plate yet
-	float_t      elevation = 0.1f;
-	float_t      lat = 0.0f;                       // radians [-PI/2, PI/2]
-	float_t      lon = 0.f;                        // in radiand [-PI, PI)
-};
+
 
 
 
