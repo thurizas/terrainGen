@@ -17,6 +17,8 @@
 #include "equalEarthProj.h"
 #include "Mollweide.h"
 
+#include "dxfExporter.h"
+
 #ifdef __WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -42,6 +44,7 @@ int main(int argc, char** argv)
 	uint32_t  winHeight = HEIGHT;
 	int32_t   gridW = GRID_W;
 	int32_t   gridH = GRID_H;
+	int32_t   exportInterval = 100;
 	uint32_t  seed = 0xFFFFFFFF;
   projType  proj = projType::EQUALEARTH;
 	bool      viewPlates = true;
@@ -49,19 +52,37 @@ int main(int argc, char** argv)
 	bool      isPaused = false;
 	bool      stepOnce = false;
 	bool      drawPlateBorders = true;
+	bool      exportDxf = false;
+	bool      periodicExportDxf = false;
 
 	int choice = -1;
 	int ret = EXIT_SUCCESS;
 
 	allocConsole();
 
-	while (-1 != (choice = getopt(argc, argv, "dgpP:s:vh")))
+	while (-1 != (choice = getopt(argc, argv, "de:gn:pP:s:vh")))
 	{
 		switch (choice)
 		{
 		case 'd':                           // set debug level
 			dbgLevel--;
 			if (dbgLevel < CLogger::level::INFO) dbgLevel = CLogger::level::INFO;
+			break;
+
+		case 'e':
+		{
+			if (isInteger(optarg))
+				exportInterval = atoi(optarg);
+			periodicExportDxf = true;
+		}
+		break;
+
+		case 'n':
+			if (isInteger(optarg))
+			{
+				cntPlates = atoi(optarg);
+				// TODO : bounds check cntPlates  clamp between 4 and 50
+			}
 			break;
 
 		case 'p':                           // toggle view plates
@@ -121,7 +142,7 @@ int main(int argc, char** argv)
 	}               
 	
 
-
+	// TODO : modify so window title shows correct projection type
 	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), "Spherical Tectonics (Equal Earth Projection)");
 	window.setFramerateLimit(60);
 
@@ -131,6 +152,8 @@ int main(int argc, char** argv)
 	// (2) set up plate boundary data structure
 	sf::VertexArray plateBorders(sf::PrimitiveType::Lines);
 	sf::VertexArray cratonBorders(sf::PrimitiveType::Lines);
+	std::vector<struct LineSeg> coastlines;
+	std::vector<struct Face3D> elevationFaces;
 
 	// (3) set up gradicule 
 	gradicule         grad(pproj);
@@ -157,6 +180,7 @@ int main(int argc, char** argv)
 	float_t accumulatorSec = 0.0f;
 	constexpr float_t FIXED_STEP_SEC = 1.0f / 30.0f;                 // 30 geological ticks per second
 	constexpr float_t MAX_FRAME_DT = 0.25f;                          // clamp to avoid 'spiral of death' on window drag
+	int32_t  lastExport = 0;
 
 	// start graphics loop....
 	while (window.isOpen())
@@ -164,6 +188,8 @@ int main(int argc, char** argv)
 		float_t frameDt = std::min(simClock.restart().asSeconds(), MAX_FRAME_DT);
 		plateBorders.clear();                                                      // clear borders from last time step
 		cratonBorders.clear();
+		coastlines.clear();
+
 		sf::Color borderColor(255, 255, 255, 180);                                 // semi-transparent white lines
 		sf::Color cratonOutlineColor(255, 220, 90, 220);                           // gold/amber outline for craton
 
@@ -183,6 +209,7 @@ int main(int argc, char** argv)
 					stepOnce = true;
 				}
 				else if (keyPressed->code == sf::Keyboard::Key::B) { drawPlateBorders = !drawPlateBorders; }
+				else if (keyPressed->code == sf::Keyboard::Key::E) { exportDxf = !exportDxf; }
 				else if (keyPressed->code == sf::Keyboard::Key::Escape) window.close();
 				//if (keyPressed->code == sf::Keyboard::Key::R)
 				//{
@@ -291,10 +318,16 @@ int main(int argc, char** argv)
 						plateBorders.append(sf::Vertex{ p1, borderColor });
 						plateBorders.append(sf::Vertex{ p3, borderColor });
 					}
-					else if (viewPlates && c.isCraton != rightCell.isCraton)
+					
+					if (c.isCraton != rightCell.isCraton)
 					{
 						cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
 						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+					}
+
+					if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
+					{
+						coastlines.push_back({ p1, p3, "COASTLINES", 4 });
 					}
 				}
 
@@ -306,10 +339,22 @@ int main(int argc, char** argv)
 						plateBorders.append(sf::Vertex{ p2, borderColor });
 						plateBorders.append(sf::Vertex{ p3, borderColor });
 					}
-					else if (viewPlates && c.isCraton != bottomCell.isCraton)
+					
+					if (c.isCraton != bottomCell.isCraton)
 					{
 						cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
 						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+					}
+
+					if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
+					{
+						coastlines.push_back({ p2, p3, "COASTLINES", 4 });
+					}
+
+					if (exportDxf && c.plateId != 0xFF)
+					{
+						int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
+						elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
 					}
 				}
 			}
@@ -325,6 +370,19 @@ int main(int argc, char** argv)
 		float_t padding = 12.0f;
 		timeText.setPosition({ padding - bounds.position.x,
 			static_cast<float_t>(window.getSize().y) - bounds.size.y - bounds.position.y - padding });
+
+		if (exportDxf || (periodicExportDxf && (tecPlates.getElapsedTime() >= lastExport + exportInterval)))
+		{
+			std::string fileName = "tectonics_" + std::to_string(static_cast<int>(tecPlates.getElapsedTime())) + "Ma.dxf";
+			float_t curHeight = static_cast<float_t>(window.getSize().y);
+			dxfExporter  exporter(fileName, curHeight);
+			if (exporter.exportMap(plateBorders, cratonBorders, coastlines, gradicule, elevationFaces))
+			{
+				CLogger::getInstance()->outMsg(0, CLogger::level::SUCCESS, "[+] Exported DXF File %s", fileName.c_str());
+			}
+			if (exportDxf) exportDxf = false;
+			if (tecPlates.getElapsedTime() >= lastExport + exportInterval) lastExport += exportInterval;
+		}
 
 		window.clear(sf::Color(10, 12, 18));
 		window.draw(vertexArray);                             // Z-order is determined by order of drawing
@@ -442,6 +500,7 @@ void showHelp(const char* name)
 	std::cout << name << "A procedural terrain generator, based on plate tectonics.               " << std::endl;
 	std::cout << "Usage: " << name << " [options]  \nThe options are:                             " << std::endl;
   std::cout << "d             increase the debug verbosity, can be used multiple times          " << std::endl;
+	std::cout << "e <num>       export to a file every num million of years                       " << std::endl;
 	std::cout << "g             toggle display of grid (also works during execution)              " << std::endl;
 	std::cout << "n <num>       sets the initial number of plates (default is 9)                  " << std::endl;
 	std::cout << "p             toggle display of plates (aslo works during execution)            " << std::endl;

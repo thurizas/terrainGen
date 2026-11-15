@@ -108,6 +108,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="console.cpp" />
+    <ClCompile Include="dxfExporter.cpp" />
     <ClCompile Include="equalEarthProj.cpp" />
     <ClCompile Include="gradicule.cpp" />
     <ClCompile Include="logger.cpp" />
@@ -122,6 +123,7 @@
     <ClInclude Include="common.h" />
     <ClInclude Include="console.h" />
     <ClInclude Include="constants.h" />
+    <ClInclude Include="dxfExporter.h" />
     <ClInclude Include="equalEarthProj.h" />
     <ClInclude Include="gradicule.h" />
     <ClInclude Include="logger.h" />

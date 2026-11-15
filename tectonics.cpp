@@ -138,41 +138,6 @@ void tectonics::initTectonics()
  *************************************************************************************************/
 void tectonics::initPlates()
 {
-  //std::vector<int> queue = m_seeds;
-  //while (!queue.empty())
-  //{
-  //  std::vector<int> next;
-
-  //  int32_t elemNbr = 0;
-
-  //  for (int ndx : queue) 
-  //  {
-  //    int currentId = m_grid[ndx].plateId;
-
-  //    int cx = ndx % m_gridW;
-  //    int cy = ndx / m_gridW;
-
-  //    sf::Vector2i neighbors[] = { {cx + 1, cy}, {cx - 1, cy}, {cx, cy + 1}, {cx, cy - 1} };
-  //    for (const auto& n : neighbors)
-  //    {
-  //      // azmuthal wrapping west -> east, east -> west
-  //      int wx = (n.x + m_gridW) % m_gridW;
-
-  //      // polar wrapping, clamp at 90 degrees north and south.
-  //      int wy = n.y;
-  //      if (wy < 0 || wy >= m_gridH) continue;
-
-  //      int idx = wy * m_gridW + wx;
-  //      if (m_grid[idx].plateId == 0xFF)
-  //      {
-  //        m_grid[idx].plateId = currentId;
-  //        next.push_back(idx);
-  //      }
-  //    }
-  //  }
-  //  queue = next;
-  //}
-  //m_initialGrid = m_grid;                    // make a copy of grid state at t = 0
   noise n;
   uint32_t worldSeed = (*m_pGen)();
 
@@ -277,53 +242,137 @@ void tectonics::initPlates()
  *********************************************************************************************************************/
 void tectonics::updateState(float_t dt)
 {
-  // Advance cumulative rotation angle for each plate
-  for (auto& plate : m_plates)
-  {
-    float omega = (plate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
-    plate.addAngle(omega * dt); // totalAngle += omega * dt
-  }
-
-  std::vector<cell> nextGrid = m_grid;
-
-  for (int32_t ndx = 0; ndx < m_gridH * m_gridW; ndx++)
-  {
-    int x = ndx % m_gridW;
-    int y = ndx / m_gridW;
-
-    float cosLat = std::cos(m_grid[ndx].lat);
-    sf::Vector3f pos( cosLat * std::cos(m_grid[ndx].lon), cosLat * std::sin(m_grid[ndx].lon), std::sin(m_grid[ndx].lat) );
-      
-    // 1.subduction priority: check all plates and pick the most buoyant
-    uint8_t resolvedPlateId = 0xFF;
-    crustType resolvedCrust = crustType::OCEANIC;
-    float bestBuoyancy = -1e9f;
-    int overlapCount = 0;
-
-    for (uint8_t id = 0; id < m_plates.size(); id++)
+    for (auto& plate : m_plates)
     {
-      sf::Vector3f originPos = rotateVector(pos, m_plates[id].rotAxis(), -m_plates[id].totalAngle());
-      int initIdx = vecToGridIndex(originPos, m_gridW, m_gridH);
+      float omega = (plate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
+      plate.addAngle(omega * dt);
+    }
 
-      if (m_initialGrid[initIdx].plateId == id)
+    std::vector<cell> nextGrid = m_grid;
+    std::vector<int> riftQueue;
+    riftQueue.reserve(m_gridW * 4);
+
+    // Track which initial cells were subducted this tick so we recycle them after the loop
+    std::vector<int> subductedInitIndices;
+    constexpr int MAX_PLATES = 32;
+    int contOverlap[MAX_PLATES][MAX_PLATES];
+
+    for (int32_t ndx = 0; ndx < m_gridH * m_gridW; ndx++)
+    {
+      float cosLat = std::cos(m_grid[ndx].lat);
+      sf::Vector3f pos(
+        cosLat * std::cos(m_grid[ndx].lon),
+        cosLat * std::sin(m_grid[ndx].lon),
+        std::sin(m_grid[ndx].lat));
+
+      // 1. Subduction priority: pick the most buoyant overlapping plate
+      uint8_t resolvedPlateId = 0xFF;
+      int resolvedInitIdx = -1;
+      crustType resolvedCrust = crustType::OCEANIC;
+      float bestBuoyancy = -1e9f;
+      int overlapCount = 0;
+
+      // Store candidate initIndices to recycle losing oceanic plates
+      struct Hit { uint8_t id; int initIdx; crustType crust; };
+      Hit hits[16];
+      int hitCount = 0;
+
+      for (uint8_t id = 0; id < m_plates.size(); id++)
       {
-        overlapCount++;
-        float score = getBuoyancyScore(m_initialGrid[initIdx]);
-        if (score > bestBuoyancy)
+        sf::Vector3f originPos = rotateVector(pos, m_plates[id].rotAxis(), -m_plates[id].totalAngle());
+        int initIdx = vecToGridIndex(originPos, m_gridW, m_gridH);
+
+        if (m_initialGrid[initIdx].plateId == id)
         {
-          bestBuoyancy = score;
-          resolvedPlateId = id;
-          resolvedCrust = m_initialGrid[initIdx].crust;
+          overlapCount++;
+          if (hitCount < 16)
+            hits[hitCount++] = { id, initIdx, m_initialGrid[initIdx].crust };
+
+          float score = getBuoyancyScore(m_initialGrid[initIdx]);
+          if (score > bestBuoyancy)
+          {
+            bestBuoyancy = score;
+            resolvedPlateId = id;
+            resolvedInitIdx = initIdx;
+            resolvedCrust = m_initialGrid[initIdx].crust;
+          }
         }
+      }
+
+      // Recycle subducted oceanic crust so it doesn't pass under a plate and re-emerge
+      if (overlapCount > 1)
+      {
+        for (int i = 0; i < hitCount; i++)
+        {
+          for (int j = i + 1; j < hitCount; j++)
+          {
+            uint8_t a = hits[i].id;
+            uint8_t b = hits[j].id;
+
+            if (a < MAX_PLATES && b < MAX_PLATES)
+            {
+              contOverlap[a][b]++;
+              contOverlap[b][a]++;
+            }          
+            if (hits[i].id != resolvedPlateId && hits[i].crust == crustType::OCEANIC)
+              subductedInitIndices.push_back(hits[i].initIdx);
+          }
+
+        }
+      }
+
+      // Defer rift gaps to a clean BFS pass after all rigid plates are placed
+      if (resolvedPlateId == 0xFF)
+      {
+        nextGrid[ndx].plateId = 0xFF;
+        nextGrid[ndx].isCraton = false;
+        nextGrid[ndx].elevation = -0.45f;
+        riftQueue.push_back(ndx);
+        continue;
+      }
+
+      // 3. Advect plate attributes from the winning plate's initial cell
+      nextGrid[ndx].plateId = resolvedPlateId;
+      nextGrid[ndx].crust = resolvedCrust;
+      nextGrid[ndx].isCraton = m_initialGrid[resolvedInitIdx].isCraton;
+      nextGrid[ndx].age = m_initialGrid[resolvedInitIdx].age + m_elapsedTime + dt;
+
+      plate& activePlate = m_plates[resolvedPlateId];
+      float omega = (activePlate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
+      sf::Vector3f prevPos = rotateVector(pos, activePlate.rotAxis(), -(omega * dt));
+      float advectedElev = sampleElevationBilinear(m_grid, prevPos, m_gridW, m_gridH);
+
+      // 4. Tectonic uplift vs. thermal subsidence
+      if (overlapCount > 1)
+      {
+        float upliftRate = (resolvedCrust == crustType::CONTINENTAL) ? 0.020f : 0.012f;
+        nextGrid[ndx].elevation = std::min(1.0f, advectedElev + upliftRate * dt);
+      }
+      else if (resolvedCrust == crustType::OCEANIC)
+      {
+        float targetDepth = std::max(-0.45f, -0.15f - (nextGrid[ndx].age * 0.003f));
+        nextGrid[ndx].elevation = advectedElev + (targetDepth - advectedElev) * std::min(1.0f, 0.05f * dt);
+      }
+      else
+      {
+        float decay = nextGrid[ndx].isCraton ? 0.0002f : 0.002f;
+        float floorElev = nextGrid[ndx].isCraton ? 0.12f : 0.0f;
+        nextGrid[ndx].elevation = std::max(floorElev, advectedElev * (1.0f - decay * dt));
       }
     }
 
-    // 2. Divergent Rift Generation: fill 0xFF gaps with new oceanic crust from adjacent plates
-    if (resolvedPlateId == 0xFF)
-    {
-      uint8_t inheritedPlate = 0xFF;
+    // Apply subduction recycling after the read pass finishes
+    for (int idx : subductedInitIndices)
+      m_initialGrid[idx].plateId = 0xFF;
 
-      // Check 4-connected neighbors in previous frame (wrapping X across dateline)
+    // 2. Multi-pass BFS rift accretion: fills rifts symmetrically from both retreating edges
+    size_t head = 0;
+    while (head < riftQueue.size())
+    {
+      int ndx = riftQueue[head++];
+      int x = ndx % m_gridW;
+      int y = ndx / m_gridW;
+
       int leftX = (x - 1 + m_gridW) % m_gridW;
       int rightX = (x + 1) % m_gridW;
       int neighbors[4] = {
@@ -333,81 +382,161 @@ void tectonics::updateState(float_t dt)
           (y + 1 < m_gridH) ? (y + 1) * m_gridW + x : -1
       };
 
+      uint8_t inheritedPlate = 0xFF;
       for (int nIdx : neighbors)
       {
-        if (nIdx >= 0 && m_grid[nIdx].plateId != 0xFF)
+        if (nIdx >= 0 && nextGrid[nIdx].plateId != 0xFF)
         {
-          inheritedPlate = m_grid[nIdx].plateId;
+          inheritedPlate = nextGrid[nIdx].plateId;
           break;
         }
       }
 
       if (inheritedPlate != 0xFF)
       {
-        // Accrete new oceanic lithosphere onto the retreating plate
         nextGrid[ndx].plateId = inheritedPlate;
         nextGrid[ndx].crust = crustType::OCEANIC;
-        nextGrid[ndx].elevation = -0.15f; // Mid-ocean ridge elevation (shallower than abyssal plain)
+        nextGrid[ndx].isCraton = false;
+        nextGrid[ndx].elevation = -0.15f;
         nextGrid[ndx].age = 0.0f;
 
-        // Record this newly formed crust into m_initialGrid at its inverse-rotated origin
-        // so it moves rigidly with the plate in future frames
+        float cosLat = std::cos(m_grid[ndx].lat);
+        sf::Vector3f pos(
+          cosLat * std::cos(m_grid[ndx].lon),
+          cosLat * std::sin(m_grid[ndx].lon),
+          std::sin(m_grid[ndx].lat));
+
         sf::Vector3f originPos = rotateVector(pos, m_plates[inheritedPlate].rotAxis(), -m_plates[inheritedPlate].totalAngle());
         int initIdx = vecToGridIndex(originPos, m_gridW, m_gridH);
         if (m_initialGrid[initIdx].plateId == 0xFF)
         {
           m_initialGrid[initIdx].plateId = inheritedPlate;
           m_initialGrid[initIdx].crust = crustType::OCEANIC;
+          m_initialGrid[initIdx].isCraton = false;
           m_initialGrid[initIdx].elevation = -0.15f;
-          m_initialGrid[initIdx].age = 0.0f;
+          m_initialGrid[initIdx].age = -m_elapsedTime; // So age = m_initialGrid.age + m_elapsedTime starts at 0
         }
       }
       else
       {
-        nextGrid[ndx].plateId = 0xFF;
-        nextGrid[ndx].elevation = -0.45f;
+        // Still surrounded by 0xFF; re-queue for the next inward ring
+        riftQueue.push_back(ndx);
       }
-      continue;
     }
 
-    // 3. Advect elevation & age for existing crust
-    nextGrid[ndx].plateId = resolvedPlateId;
-    nextGrid[ndx].crust = resolvedCrust;
-    nextGrid[ndx].age = m_grid[ndx].age + dt;
-    nextGrid[ndx].isCraton = m_initialGrid[ndx].isCraton;
+    m_grid = std::move(nextGrid);
 
-    plate& activePlate = m_plates[resolvedPlateId];
-    float omega = (activePlate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
-    float deltaAngle = omega * dt;
-
-    sf::Vector3f prevPos = rotateVector(pos, activePlate.rotAxis(), -deltaAngle);
-    float advectedElev = sampleElevationBilinear(m_grid, prevPos, m_gridW, m_gridH);
-
-    // 4. Tectonic uplift (subduction/collision) vs. thermal subsidence
-    if (overlapCount > 1)
+    constexpr int SUTURE_THRESHOLD = 20;
+    for (uint8_t a = 0; a < m_plates.size() && a < MAX_PLATES; a++)
     {
-      // Active convergence zone: overriding plate uplifts into coastal mountains or island arcs
-      float upliftRate = (resolvedCrust == crustType::CONTINENTAL) ? 0.020f : 0.012f;
-      nextGrid[ndx].elevation = std::min(1.0f, advectedElev + upliftRate * dt);
+      for (uint8_t b = a + 1; b < m_plates.size() && b < MAX_PLATES; b++)
+      {
+        suturePlates(a, b);
+        break;
+      }
     }
-    else if (resolvedCrust == crustType::OCEANIC)
+
+    m_elapsedTime += dt;
+}
+
+
+void tectonics::suturePlates(uint8_t plateA, uint8_t plateB)
+{
+  // Count continental cells to let the larger continent act as the survivor
+  int countA = 0;
+  int countB = 0;
+  for (const auto& c : m_initialGrid)
+  {
+    if (c.crust == crustType::CONTINENTAL)
     {
-      // Oceanic crust cools and sinks deeper as it ages away from the mid-ocean ridge
-      float targetDepth = std::max(-0.45f, -0.15f - (nextGrid[ndx].age * 0.003f));
-      nextGrid[ndx].elevation = advectedElev + (targetDepth - advectedElev) * std::min(1.0f, 0.05f * dt);
-    }
-    else
-    {
-      // Passive continental erosion toward sea level
-      if(nextGrid[ndx].isCraton)
-        nextGrid[ndx].elevation = std::max(0.12f, advectedElev * (1.0f - 0.0002f * dt));
-      else
-        nextGrid[ndx].elevation = advectedElev * (1.0f - 0.002f * dt);
+      if (c.plateId == plateA) countA++;
+      else if (c.plateId == plateB) countB++;
     }
   }
 
-  m_grid = std::move(nextGrid);
-  m_elapsedTime += dt;
+  if (countA == 0 || countB == 0)
+    return;
+
+  uint8_t survivorId = (countA >= countB) ? plateA : plateB;
+  uint8_t absorbedId = (countA >= countB) ? plateB : plateA;
+
+  plate& survivor = m_plates[survivorId];
+  plate& absorbed = m_plates[absorbedId];
+
+  std::vector<int> transferredIndices;
+
+  // 1. Re-map absorbed plate cells into the survivor's initial reference frame
+  for (int idx = 0; idx < m_gridW * m_gridH; idx++)
+  {
+    if (m_initialGrid[idx].plateId != absorbedId)
+      continue;
+
+    float cosLat = std::cos(m_initialGrid[idx].lat);
+    sf::Vector3f initVec(
+      cosLat * std::cos(m_initialGrid[idx].lon),
+      cosLat * std::sin(m_initialGrid[idx].lon),
+      std::sin(m_initialGrid[idx].lat));
+
+    // Forward to current world position, then backward into survivor's initial frame
+    sf::Vector3f worldPos = rotateVector(initVec, absorbed.rotAxis(), absorbed.totalAngle());
+    sf::Vector3f survivorInitVec = rotateVector(worldPos, survivor.rotAxis(), -survivor.totalAngle());
+    int targetIdx = vecToGridIndex(survivorInitVec, m_gridW, m_gridH);
+
+    cell& src = m_initialGrid[idx];
+    cell& dst = m_initialGrid[targetIdx];
+
+    if (dst.plateId == survivorId && dst.crust == crustType::CONTINENTAL && src.crust == crustType::CONTINENTAL)
+    {
+      // Suture zone: thicken crust into an interior mountain range
+      dst.elevation = std::min(1.0f, std::max(dst.elevation, src.elevation) + 0.25f);
+      dst.isCraton = dst.isCraton || src.isCraton;
+      transferredIndices.push_back(targetIdx);
+    }
+    else if (dst.plateId != survivorId || dst.crust == crustType::OCEANIC)
+    {
+      // Claim empty mantle space or override oceanic margin with accreted terrane
+      dst.plateId = survivorId;
+      dst.crust = src.crust;
+      dst.isCraton = src.isCraton;
+      dst.elevation = src.elevation;
+      dst.age = src.age;
+      transferredIndices.push_back(targetIdx);
+    }
+
+    // Clear the old absorbed cell
+    src.plateId = 0xFF;
+    src.isCraton = false;
+  }
+
+  // 2. Patch single-cell resampling pinholes inside the newly welded landmass
+  for (int idx : transferredIndices)
+  {
+    int x = idx % m_gridW;
+    int y = idx / m_gridW;
+    int neighbors[4] = {
+        y * m_gridW + ((x - 1 + m_gridW) % m_gridW),
+        y * m_gridW + ((x + 1) % m_gridW),
+        (y > 0) ? (y - 1) * m_gridW + x : -1,
+        (y + 1 < m_gridH) ? (y + 1) * m_gridW + x : -1
+    };
+
+    for (int nIdx : neighbors)
+    {
+      if (nIdx >= 0 && m_initialGrid[nIdx].plateId == 0xFF)
+      {
+        m_initialGrid[nIdx].plateId = survivorId;
+        m_initialGrid[nIdx].crust = m_initialGrid[idx].crust;
+        m_initialGrid[nIdx].isCraton = m_initialGrid[idx].isCraton;
+        m_initialGrid[nIdx].elevation = m_initialGrid[idx].elevation;
+        m_initialGrid[nIdx].age = m_initialGrid[idx].age;
+      }
+    }
+  }
+
+  // 3. Slow the larger merged continent slightly (mass-weighted damping)
+  float massRatio = static_cast<float>(std::max(countA, countB)) / static_cast<float>(countA + countB);
+  survivor.rotSpeed(survivor.rotSpeed() * massRatio);
+  absorbed.rotSpeed(0.0f);
 }
 
 

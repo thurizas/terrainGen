@@ -90,6 +90,7 @@ private:
 	void initGrid();
 	void initTectonics();
 	void initPlates();
+	void suturePlates(uint8_t, uint8_t);
 
 
 };
