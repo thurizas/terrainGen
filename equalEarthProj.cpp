@@ -1,8 +1,8 @@
 #include "equalEarthProj.h"
 
-equalEarthProj::equalEarthProj(float_t w, float_t h) : projection("equal earth"), m_winWidth(w), m_winHeight(h)
+equalEarthProj::equalEarthProj(double_t w, double_t h, int32_t xs, int32_t ys) : projection(xs,ys,"equal earth"), m_winWidth(w), m_winHeight(h)
 {
-
+  buildGradicule();
 }
 
 equalEarthProj::~equalEarthProj()
@@ -15,6 +15,14 @@ void equalEarthProj::setWindowSize(double_t newW, double_t newH)
   m_winWidth = newW;
   m_winHeight = newH;
 }
+
+std::pair<double_t, double_t> equalEarthProj::getWindowSize()
+{
+  std::pair<double_t, double_t> ret = { m_winWidth, m_winHeight };
+  return ret;
+}
+
+
 
 std::pair<double_t, double_t> equalEarthProj::convert(double_t lat, double lon)
 {
@@ -67,24 +75,92 @@ std::pair<double_t, double_t> equalEarthProj::convert(double_t lat, double lon)
  *
  * Written : Nov 2026 (gkhuber) 
  *************************************************************************************************/
-sf::Vector2f equalEarthProj::forwardEqualEarth(float_t lat, float_t lon)
+sf::Vector2f equalEarthProj::forwardEqualEarth(double_t lat, double_t lon)
 {
   // 1. auxiliary parameter theta, \sin(\theta) = \frac{\sqrt(3)}{3}\sin(\phi}
-  float_t theta = std::asin((sqrt3 / 2) * std::sin(lat));
+  double_t theta = std::asin((sqrt3 / 2) * std::sin(lat));
 
   // 2. compute the powers of \theta in the polynominal equation
-  float_t theta2 = theta * theta;
-  float_t theta6 = theta2 * theta2 * theta2;
-  float den = A1 + 3.0f * A2 * theta2 + 7.0f * A3 * theta6 + 9.0f * A4 * (theta6 * theta2);
+  double_t theta2 = theta * theta;
+  double_t theta6 = theta2 * theta2 * theta2;
+  double_t den = A1 + 3.0f * A2 * theta2 + 7.0f * A3 * theta6 + 9.0f * A4 * (theta6 * theta2);
 
-  float x_proj = (2.0f * sqrt3 / 3.0f) * lon * std::cos(theta) / den;
-  float y_proj = theta * (A1 + A2 * theta2 + A3 * theta6 + A4 * (theta6 * theta2));
+  double_t x_proj = (2.0f * sqrt3 / 3.0f) * lon * std::cos(theta) / den;
+  double_t y_proj = theta * (A1 + A2 * theta2 + A3 * theta6 + A4 * (theta6 * theta2));
 
   // map point coordinates to center of viewport
-  float_t cx = m_winWidth / 2.0f;
-  float_t cy = m_winHeight / 2.0f;
+  double_t cx = m_winWidth / 2.0f;
+  double_t cy = m_winHeight / 2.0f;
 
-  float_t renderScale = m_winWidth / 5.8; // 5.4f;
+  double_t renderScale = m_winWidth / 5.8; // 5.4f;
 
-  return sf::Vector2f(cx + x_proj * renderScale, cy - y_proj * renderScale);
+  return sf::Vector2f(static_cast<float_t>(cx + x_proj * renderScale),
+                      static_cast<float_t>(cy - y_proj * renderScale));
+}
+
+
+// for a non-interrupted projections, just read across the rows for latitude lines and down the columns of 
+// longitude lines.
+void equalEarthProj::buildGradicule()
+{
+  int32_t cntLatLines = projection::m_grid.getXDivs() + 1;
+  int32_t cntLonLines = projection::m_grid.getYDivs();
+
+
+  sf::Color  lineColor = sf::Color::Yellow;
+
+  // (1) transform grid coordinates (lat, lon) into map coordinates
+
+  std::vector<std::pair<double_t, double_t>> worldPts = projection::m_grid.getPts();
+
+  for (auto [lat, lon] : worldPts)
+  {
+    std::pair<double_t, double_t> mapCoords = convert(lat, lon);
+    m_mapCoords.push_back({ mapCoords.second, mapCoords.first });  // map coords are in form (y,x);
+  }
+  
+
+  // (2) build map items to draw
+  if (projection::m_grid.gridSize() > 0)
+  {
+    sf::VertexArray va(sf::PrimitiveType::LineStrip);
+
+    // build horizontal lines
+    for (int32_t row = 0; row < cntLatLines; row++)
+    {
+      sf::VertexArray va(sf::PrimitiveType::LineStrip);
+
+      for (int32_t col = 0; col <= cntLonLines; col++)
+      {
+        int ndx = row * (cntLonLines + 1) + col;
+        auto [x,y] = projection::m_grid.getPt(ndx);
+        auto [x1, y1] = convert(x, y);
+        va.append(sf::Vertex{ {static_cast<float_t>(x1), static_cast<float_t>(y1)}, lineColor });
+      }
+      m_vecVA.push_back(va);
+    }
+
+  // build vertical lines
+    for (int32_t col = 0; col < cntLonLines + 1; col++)
+    {
+      sf::VertexArray va(sf::PrimitiveType::LineStrip);
+
+      for (int32_t row = 0; row < cntLatLines; row++)
+      {
+        uint32_t ndx = col + row * (cntLonLines + 1);
+        auto [x, y] = projection::m_grid.getPt(ndx);
+        auto [x1, y1] = convert(x, y);
+        va.append(sf::Vertex{ {static_cast<float_t>(x1), static_cast<float_t>(y1)}, lineColor });
+      }
+
+      m_vecVA.push_back(va);
+    }
+  }
+}
+
+sf::VertexArray equalEarthProj::getGradiculeLine()
+{
+  sf::VertexArray va = {};
+
+  return va;
 }

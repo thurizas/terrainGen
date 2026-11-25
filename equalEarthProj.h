@@ -11,16 +11,28 @@
 class equalEarthProj : public projection
 {
 public:
-  equalEarthProj(float_t winWidth, float_t winHeight);
+  equalEarthProj(double_t winWidth, double_t winHeight, int32_t xs, int32_t ys);
   ~equalEarthProj();
+
   void setWindowSize(double_t, double_t);
+  std::pair<double_t, double_t> getWindowSize();
+
+  std::vector<sf::VertexArray> getGradicule() { return m_vecVA; }
+  sf::VertexArray getGradiculeLine();
+
   std::pair<double_t, double_t> convert(double_t lat, double_t lon);
 
-  sf::Vector2f forwardEqualEarth(float_t lat, float_t lon);
+  
 
 private:
-  float_t     m_winWidth;
-  float_t     m_winHeight;
+  double_t     m_winWidth;
+  double_t     m_winHeight;
+
+  std::vector<std::pair<double_t, double_t>> m_mapCoords; // intersections points in x,y coordinates
+  std::vector<sf::VertexArray>               m_vecVA;    // lines in gradicule
+  
+  sf::Vector2f forwardEqualEarth(double_t lat, double_t lon);
+  void buildGradicule();
 };
 
 #endif

@@ -33,12 +33,12 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'" Label="QtSettings">
     <QtModules>core;opengl;gui;widgets</QtModules>
     <QtBuildConfig>debug</QtBuildConfig>
-    <QtInstall>6.6.0_msvc2019_64</QtInstall>
+    <QtInstall>D:\SDKs\Qt\6.6.0\6.6.0\msvc2019_64</QtInstall>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'" Label="QtSettings">
     <QtModules>core;opengl;gui;widgets</QtModules>
     <QtBuildConfig>release</QtBuildConfig>
-    <QtInstall>6.6.0_msvc2019_64</QtInstall>
+    <QtInstall>D:\SDKs\Qt\6.6.0\6.6.0\msvc2019_64</QtInstall>
   </PropertyGroup>
   <Target Name="QtMsBuildNotFound" BeforeTargets="CustomBuild;ClCompile" Condition="!Exists('$(QtMsBuild)\qt.targets') or !Exists('$(QtMsBuild)\qt.props')">
     <Message Importance="High" Text="QtMsBuild: could not locate qt.targets, qt.props; project may not build correctly." />
@@ -110,7 +110,7 @@
     <ClCompile Include="console.cpp" />
     <ClCompile Include="dxfExporter.cpp" />
     <ClCompile Include="equalEarthProj.cpp" />
-    <ClCompile Include="gradicule.cpp" />
+    <ClCompile Include="grid.cpp" />
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mollweide.cpp" />
@@ -125,7 +125,7 @@
     <ClInclude Include="constants.h" />
     <ClInclude Include="dxfExporter.h" />
     <ClInclude Include="equalEarthProj.h" />
-    <ClInclude Include="gradicule.h" />
+    <ClInclude Include="grid.h" />
     <ClInclude Include="logger.h" />
     <ClInclude Include="Mollweide.h" />
     <ClInclude Include="noise.h" />

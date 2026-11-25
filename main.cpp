@@ -12,7 +12,7 @@
 #include "console.h"
 #include "logger.h"
 #include "tectonics.h"
-#include "gradicule.h"
+//#include "gradicule.h"
 #include "projection.h"
 #include "equalEarthProj.h"
 #include "Mollweide.h"
@@ -29,7 +29,7 @@
 
 #include <iostream>
 
-void buildGradicule(gradicule*, std::vector<sf::VertexArray>*);
+//void buildGradicule(gradicule*, std::vector<sf::VertexArray>*);
 bool isInteger(const char* bp);
 void showVersion(const char*);
 void showHelp(const char*);
@@ -44,9 +44,11 @@ int main(int argc, char** argv)
 	uint32_t  winHeight = HEIGHT;
 	int32_t   gridW = GRID_W;
 	int32_t   gridH = GRID_H;
+	int32_t   gradSegments = 12;
+	int32_t   gradSlices = 12;
 	int32_t   exportInterval = 100;
 	uint32_t  seed = 0xFFFFFFFF;
-  projType  proj = projType::EQUALEARTH;
+	projType  proj = projType::EQUALEARTH;
 	bool      viewPlates = true;
 	bool      drawGradicule = true;
 	bool      isPaused = false;
@@ -137,13 +139,13 @@ int main(int argc, char** argv)
 	// setup projection we are using...
 	switch (proj)
 	{
-		case projType::EQUALEARTH: pproj = new equalEarthProj(winWidth, winHeight); break;
-		case projType::MOLLWEIDE: pproj = new MollweideProj(winWidth, winHeight, 170); break;  // TODO : 170 determinded emperically so both projections are ~same size, need a better way
-	}               
-	
+		case projType::EQUALEARTH: pproj = new equalEarthProj(winWidth, winHeight, gradSlices, gradSegments); break;
+		case projType::MOLLWEIDE: pproj = new MollweideProj(winWidth, winHeight, gradSlices, gradSegments, 170); break;  // TODO : 170 determinded emperically so both projections are ~same size, need a better way
+	} 
 
 	// TODO : modify so window title shows correct projection type
-	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), "Spherical Tectonics (Equal Earth Projection)");
+	std::string winTitle = "Spherical Tectonics (" + pproj->getName() + ")";
+	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), winTitle);
 	window.setFramerateLimit(60);
 
 	// (1) create and initialize tectonic plates
@@ -156,9 +158,9 @@ int main(int argc, char** argv)
 	std::vector<struct Face3D> elevationFaces;
 
 	// (3) set up gradicule 
-	gradicule         grad(pproj);
+	//gradicule         grad(pproj);
 	std::vector<sf::VertexArray> gradicule;
-	buildGradicule(&grad, &gradicule);
+	//buildGradicule(&grad, &gradicule);
 
 	// (4) set up tectonic grid of triangles
 	sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
@@ -183,6 +185,7 @@ int main(int argc, char** argv)
 	int32_t  lastExport = 0;
 
 	// start graphics loop....
+	bool once = true;
 	while (window.isOpen())
 	{
 		float_t frameDt = std::min(simClock.restart().asSeconds(), MAX_FRAME_DT);
@@ -224,8 +227,8 @@ int main(int argc, char** argv)
 
 				pproj->setWindowSize(resized->size.x, resized->size.y);
 				gradicule.erase(gradicule.begin(), gradicule.end());              // erase current set of lat/lon lines
-				grad.rebuild();                                                   // rebuild world -> map correlation
-				buildGradicule(&grad, &gradicule);                                // rebuild new set of lat/lon lines
+				//grad.rebuild();                                                   // rebuild world -> map correlation
+				//buildGradicule(&grad, &gradicule);                                // rebuild new set of lat/lon lines
 			}
 		}
 
@@ -384,13 +387,23 @@ int main(int argc, char** argv)
 			if (tecPlates.getElapsedTime() >= lastExport + exportInterval) lastExport += exportInterval;
 		}
 
+
 		window.clear(sf::Color(10, 12, 18));
 		window.draw(vertexArray);                             // Z-order is determined by order of drawing
 		if (drawPlateBorders) window.draw(cratonBorders);
 		if (drawPlateBorders) window.draw(plateBorders);
 		if (drawGradicule)  
 		{
-			for (sf::VertexArray& va : gradicule) window.draw(va);
+			for (sf::VertexArray& va : gradicule)
+			{
+				//if (once) std::cout << "line: ";
+				//if (once)
+				//	for (auto [v, c, t] : va)
+				//		std::cout << "(" << v.x << "," << v.y << ")";
+				window.draw(va);
+				//if (once) std::cout << std::endl;
+			}
+			//once = false;
 		}
 		window.draw(timeText);
 		window.display();
@@ -429,42 +442,42 @@ bool isInteger(const char * bp)
  *
  * Written : Nov 2026(gkhuber)
  *********************************************************************************************************************/
-void buildGradicule(gradicule* pgrad, std::vector<sf::VertexArray>* pva)
-{
-
-	int cntLatLines = 180.0f / pgrad->slices() + 1.0;
-	int cntLonLines = 360.0f / pgrad->segments();
-	sf::Color lineColor = sf::Color::Yellow;
-
-
-	// build horizontal lines.
-	for (int32_t row = 0; row < cntLatLines; row++)
-	{
-		sf::VertexArray va(sf::PrimitiveType::LineStrip);
-
-		for (int32_t col = 0; col <= cntLonLines; col++)
-		{
-			int ndx = row * (cntLonLines + 1) + col;
-			auto [x, y] = pgrad->getPoint(ndx);
-			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
-		}
-		pva->push_back(va);
-	}
-	// build vertical lines  
-	for (int32_t col = 0; col < cntLonLines + 1; col++)
-	{
-		sf::VertexArray va(sf::PrimitiveType::LineStrip);
-
-		for (int32_t row = 0; row < cntLatLines; row++)
-		{
-			uint32_t ndx = col + row * (cntLonLines + 1);
-			auto [x, y] = pgrad->getPoint(ndx);
-			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
-		}
-
-		pva->push_back(va);
-	}
-}
+//void buildGradicule(gradicule* pgrad, std::vector<sf::VertexArray>* pva)
+//{
+//
+//	int cntLatLines = 180.0f / pgrad->slices() + 1.0;
+//	int cntLonLines = 360.0f / pgrad->segments();
+//	sf::Color lineColor = sf::Color::Yellow;
+//
+//
+//	// build horizontal lines.
+//	for (int32_t row = 0; row < cntLatLines; row++)
+//	{
+//		sf::VertexArray va(sf::PrimitiveType::LineStrip);
+//
+//		for (int32_t col = 0; col <= cntLonLines; col++)
+//		{
+//			int ndx = row * (cntLonLines + 1) + col;
+//			auto [x, y] = pgrad->getPoint(ndx);
+//			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
+//		}
+//		pva->push_back(va);
+//	}
+//	// build vertical lines  
+//	for (int32_t col = 0; col < cntLonLines + 1; col++)
+//	{
+//		sf::VertexArray va(sf::PrimitiveType::LineStrip);
+//
+//		for (int32_t row = 0; row < cntLatLines; row++)
+//		{
+//			uint32_t ndx = col + row * (cntLonLines + 1);
+//			auto [x, y] = pgrad->getPoint(ndx);
+//			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
+//		}
+//
+//		pva->push_back(va);
+//	}
+//}
 
 
 /**********************************************************************************************************************
