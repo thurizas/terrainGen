@@ -9,7 +9,7 @@
 class MollweideProj : public projection
 {
 public:
-    MollweideProj(float_t w, float_t h, int32_t xs, int32_t ys, float r);
+    MollweideProj(float_t w, float_t h, int32_t xs, int32_t ys/*, float r*/);
     ~MollweideProj(void);
 
     void setWindowSize(double_t, double_t);

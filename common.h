@@ -3,8 +3,11 @@
 
 #include <cstdint>
 #include <cmath>
+#include <SFML/System/Vector2.hpp>
 #include <SFML/System/Vector3.hpp>
 
+using Vector2d = sf::Vector2<double_t>;
+using Vector3d = sf::Vector3<double_t>;
 
 enum class crustType : uint8_t {OCEANIC=0, CONTINENTAL=1};
 

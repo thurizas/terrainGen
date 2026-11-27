@@ -25,7 +25,7 @@
  *              t_{n+1} = t_n - ((2*t_n + sin(2*t_n) - pi*sin(lat))/(2 + 2*cos(2*t_n)))
  *
  */
-MollweideProj::MollweideProj(float_t w, float_t h, int32_t xs, int32_t ys, float r ) : projection(xs, ys, "Mollweide"), m_winWidth(w), m_winHeigth(h), m_fRadius(r), m_fCoeff(r* sqrt(2.0))
+MollweideProj::MollweideProj(float_t w, float_t h, int32_t xs, int32_t ys/*, float r*/) : projection(xs, ys, "Mollweide"), m_winWidth(w), m_winHeigth(h), m_fRadius(170.0), m_fCoeff(170.0* sqrt(2.0))
 {
   buildGradicule();
 }

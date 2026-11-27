@@ -15,6 +15,7 @@ static const double DEG2RAD = PI / 180.0;
 static const double RAD2DEG = 180.0 / PI;
 static const double sqrt2 = 1.4142135623730950488016887242097;
 static const double sqrt3 = 1.7320508075688772935274463415059;
+static const double sqrt5 = 2.2360679774997896964091736687313;
 static const double sin30 = 0.5000000000000000000000000000000;      // sin30 = 1/2
 static const double cos30 = 0.8660254037844386467637231707529;      // cos30 = sqrt(3)/2
 static const double sin60 = 0.8660254037844386467637231707529;      // sin60 = sqrt(3)/2

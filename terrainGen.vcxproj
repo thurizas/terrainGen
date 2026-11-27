@@ -111,6 +111,7 @@
     <ClCompile Include="dxfExporter.cpp" />
     <ClCompile Include="equalEarthProj.cpp" />
     <ClCompile Include="grid.cpp" />
+    <ClCompile Include="icosahedralProj.cpp" />
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mollweide.cpp" />
@@ -126,6 +127,7 @@
     <ClInclude Include="dxfExporter.h" />
     <ClInclude Include="equalEarthProj.h" />
     <ClInclude Include="grid.h" />
+    <ClInclude Include="icosahedralProj.h" />
     <ClInclude Include="logger.h" />
     <ClInclude Include="Mollweide.h" />
     <ClInclude Include="noise.h" />

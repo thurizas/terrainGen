@@ -16,6 +16,7 @@
 #include "projection.h"
 #include "equalEarthProj.h"
 #include "Mollweide.h"
+#include "icosahedralProj.h"
 
 #include "dxfExporter.h"
 
@@ -34,7 +35,7 @@ bool isInteger(const char* bp);
 void showVersion(const char*);
 void showHelp(const char*);
 
-enum projType:int16_t {UNDEFINED=-1, EQUALEARTH = 1, MOLLWEIDE = 2};
+enum projType:int16_t {UNDEFINED=-1, EQUALEARTH = 1, MOLLWEIDE = 2, ICOSAHEDRON=3};
 
 int main(int argc, char** argv)
 {
@@ -97,6 +98,7 @@ int main(int argc, char** argv)
 			std::transform(projName.begin(), projName.end(), projName.begin(), [](uint8_t ch) { return std::tolower(ch);});
 			if(projName == "equalearth") {	proj = projType::EQUALEARTH;}
 			else if(projName == "mollweide") {proj = projType::MOLLWEIDE;}
+			else if (projName == "icosahedron") { proj = projType::ICOSAHEDRON; }
 			else { proj = projType::UNDEFINED; }
 		}
 		break;		
@@ -140,7 +142,8 @@ int main(int argc, char** argv)
 	switch (proj)
 	{
 		case projType::EQUALEARTH: pproj = new equalEarthProj(winWidth, winHeight, gradSlices, gradSegments); break;
-		case projType::MOLLWEIDE: pproj = new MollweideProj(winWidth, winHeight, gradSlices, gradSegments, 170); break;  // TODO : 170 determinded emperically so both projections are ~same size, need a better way
+		case projType::MOLLWEIDE: pproj = new MollweideProj(winWidth, winHeight, gradSlices, gradSegments/*, 170*/); break;  // TODO : 170 determinded emperically so both projections are ~same size, need a better way
+		case projType::ICOSAHEDRON: pproj = new icosahedralProj(winWidth, winHeight, gradSlices, gradSegments); break;
 	} 
 
 	// TODO : modify so window title shows correct projection type
