@@ -116,6 +116,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mollweide.cpp" />
     <ClCompile Include="noise.cpp" />
+    <ClCompile Include="rectTess.cpp" />
     <ClCompile Include="tectonics.cpp" />
     <ClCompile Include="utility.cpp" />
     <ClCompile Include="XGetopt.cpp" />
@@ -132,7 +133,9 @@
     <ClInclude Include="Mollweide.h" />
     <ClInclude Include="noise.h" />
     <ClInclude Include="projection.h" />
+    <ClInclude Include="rectTess.h" />
     <ClInclude Include="tectonics.h" />
+    <ClInclude Include="tessellation.h" />
     <ClInclude Include="utility.h" />
     <ClInclude Include="XGetopt.h" />
   </ItemGroup>

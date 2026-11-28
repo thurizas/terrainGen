@@ -12,7 +12,8 @@
 #include "console.h"
 #include "logger.h"
 #include "tectonics.h"
-//#include "gradicule.h"
+#include "tessellation.h"
+#include "rectTess.h"
 #include "projection.h"
 #include "equalEarthProj.h"
 #include "Mollweide.h"
@@ -36,6 +37,7 @@ void showVersion(const char*);
 void showHelp(const char*);
 
 enum projType:int16_t {UNDEFINED=-1, EQUALEARTH = 1, MOLLWEIDE = 2, ICOSAHEDRON=3};
+enum tessType :int8_t { TESS_UNDEFINED = -1, TESS_RECT = 1 };
 
 int main(int argc, char** argv)
 {
@@ -50,6 +52,7 @@ int main(int argc, char** argv)
 	int32_t   exportInterval = 100;
 	uint32_t  seed = 0xFFFFFFFF;
 	projType  proj = projType::EQUALEARTH;
+	tessType  tess = tessType::TESS_RECT;
 	bool      viewPlates = true;
 	bool      drawGradicule = true;
 	bool      isPaused = false;
@@ -63,7 +66,7 @@ int main(int argc, char** argv)
 
 	allocConsole();
 
-	while (-1 != (choice = getopt(argc, argv, "de:gn:pP:s:vh")))
+	while (-1 != (choice = getopt(argc, argv, "de:gn:pP:s:t:vh")))
 	{
 		switch (choice)
 		{
@@ -116,6 +119,13 @@ int main(int argc, char** argv)
 				seed = atoi(optarg);
 			break;
 
+		case 't':
+		{
+			std::string tessName = std::string(optarg);
+			std::transform(tessName.begin(), tessName.end(), tessName.begin(), [](uint8_t ch) {return std::tolower(ch); });
+			if (tessName == "rect" || tessName == "rectangular") { tess = TESS_RECT; }
+		}
+
 		case '?':
 			std::cout << "Unknown command line option " << optarg[optind] << std::endl;
 			[[fallthrough]];
@@ -123,6 +133,13 @@ int main(int argc, char** argv)
 			showHelp(argv[0]);
 			return (ret);
 		}
+	}
+
+	if (tess == tessType::TESS_UNDEFINED)
+	{
+		std::cerr << "Unknown tessellation type specified." << std::endl;
+		showHelp(argv[0]);
+		return EXIT_FAILURE;
 	}
 
 	CLogger* pLogger = CLogger::getInstance();
@@ -138,6 +155,7 @@ int main(int argc, char** argv)
 		gen.seed(rd());       // use the random device to get a seed.
 
 	projection* pproj = nullptr;
+	tessellation* ptess = nullptr;
 	// setup projection we are using...
 	switch (proj)
 	{
@@ -146,13 +164,26 @@ int main(int argc, char** argv)
 		case projType::ICOSAHEDRON: pproj = new icosahedralProj(winWidth, winHeight, gradSlices, gradSegments); break;
 	} 
 
+	// setup tessellation of a sphere to use...
+	switch (tess)
+	{
+		case tessType::TESS_RECT:
+			ptess = new rectTess(gridW, gridH);
+			break;
+
+		default:
+			std::cerr << "Unknown tessellation type" << std::endl;
+			return EXIT_FAILURE;
+	}
+
 	// TODO : modify so window title shows correct projection type
 	std::string winTitle = "Spherical Tectonics (" + pproj->getName() + ")";
 	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), winTitle);
 	window.setFramerateLimit(60);
 
 	// (1) create and initialize tectonic plates
-	tectonics         tecPlates(cntPlates, gridW, gridH, &gen);
+	//tectonics         tecPlates(cntPlates, gridW, gridH, &gen);
+	tectonics           tecPlates(cntPlates, ptess, &gen);
 
 	// (2) set up plate boundary data structure
 	sf::VertexArray plateBorders(sf::PrimitiveType::Lines);
@@ -161,13 +192,12 @@ int main(int argc, char** argv)
 	std::vector<struct Face3D> elevationFaces;
 
 	// (3) set up gradicule 
-	//gradicule         grad(pproj);
-	std::vector<sf::VertexArray> gradicule;
-	//buildGradicule(&grad, &gradicule);
 
 	// (4) set up tectonic grid of triangles
+	int32_t totalCells = ptess->getCellCount();
 	sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
-	vertexArray.resize(gridW * gridH * 6);
+	//vertexArray.resize(gridW * gridH * 6);
+	vertexArray.resize(totalCells * 6);
 
 	// (5) set up display font
 	sf::Font hudFont;
@@ -229,9 +259,6 @@ int main(int argc, char** argv)
 				window.setView(sf::View(visibleArea));
 
 				pproj->setWindowSize(resized->size.x, resized->size.y);
-				gradicule.erase(gradicule.begin(), gradicule.end());              // erase current set of lat/lon lines
-				//grad.rebuild();                                                   // rebuild world -> map correlation
-				//buildGradicule(&grad, &gradicule);                                // rebuild new set of lat/lon lines
 			}
 		}
 
@@ -255,113 +282,207 @@ int main(int argc, char** argv)
 
 
 		// populate projected coordinate models
-		for (int32_t y = 0; y < gridH; y++)
+		//for (int32_t y = 0; y < gridH; y++)
+		//{
+		//	for (int32_t x = 0; x < gridW; x++)
+		//	{
+		//		int32_t ndx = y * gridW + x;
+		//		cell c = tecPlates.getCell(ndx);
+
+		//		sf::Color cellColor = sf::Color::Transparent;
+
+		//		if (c.plateId != 0xFF)
+		//		{
+		//			if (viewPlates)
+		//			{
+		//				cellColor = tecPlates.getPlateColor(c.plateId);  
+		//				if (c.isCraton)                                                   // lighten cell color if it part of a craton
+		//				{
+		//					cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
+		//					cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
+		//					cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
+		//				}
+		//			}
+		//			else
+		//			{
+		//				if (c.elevation < -0.1f) cellColor = sf::Color(12, 24, 82);         // Trench
+		//				else if (c.elevation < 0.0f) cellColor = sf::Color(32, 80, 168);    // Ocean Shelf
+		//				else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
+		//				else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
+		//				else                          cellColor = sf::Color(240, 240, 245); // Glaciers
+		//			}
+		//		}
+
+		//		// compute bounding corners
+		//		float_t dLon = 2.0f * PI / gridW;
+		//		float_t dLat = PI / gridH;
+
+		//		float lonLeft = c.lon;
+		//		float lonRight = (x == gridW - 1) ? PI : std::min(static_cast<float_t>(PI), c.lon + dLon);
+		//		float latTop = c.lat;
+		//		float latBot = (y == gridH - 1) ? (-PI * 0.5f) : std::max(static_cast<float_t>(-PI) * 0.5f, c.lat - dLat);
+
+
+		//		auto c0 = pproj->convert(latTop, lonLeft);
+		//		auto c1 = pproj->convert(latTop, lonRight);
+		//		auto c2 = pproj->convert(latBot, lonLeft);
+		//		auto c3 = pproj->convert(latBot, lonRight);
+
+		//		sf::Vector2f p0 = { static_cast<float_t>(c0.first), static_cast<float_t>(c0.second) };
+		//		sf::Vector2f p1 = { static_cast<float_t>(c1.first), static_cast<float_t>(c1.second) };
+		//		sf::Vector2f p2 = { static_cast<float_t>(c2.first), static_cast<float_t>(c2.second) };
+		//		sf::Vector2f p3 = { static_cast<float_t>(c3.first), static_cast<float_t>(c3.second) };
+		//		
+		//		int vertexNdx = ndx * 6;
+		//		//// set up vertex array, CCW winding order
+		//		vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
+		//		vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
+		//		vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
+		//		vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
+		//		vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
+		//		vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
+
+		//		// construct plate border (skip wrapping across the \pm 180 antimeridian
+		//		if (x + 1 < gridW)
+		//		{
+		//			cell rightCell = tecPlates.getCell(y * gridW + (x + 1));
+		//			if (c.plateId != rightCell.plateId)
+		//			{
+		//				plateBorders.append(sf::Vertex{ p1, borderColor });
+		//				plateBorders.append(sf::Vertex{ p3, borderColor });
+		//			}
+		//			
+		//			if (c.isCraton != rightCell.isCraton)
+		//			{
+		//				cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
+		//				cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+		//			}
+
+		//			if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
+		//			{
+		//				coastlines.push_back({ p1, p3, "COASTLINES", 4 });
+		//			}
+		//		}
+
+		//		if (y + 1 < gridH)
+		//		{
+		//			cell bottomCell = tecPlates.getCell((y + 1) * gridW + x);
+		//			if (c.plateId != bottomCell.plateId)
+		//			{
+		//				plateBorders.append(sf::Vertex{ p2, borderColor });
+		//				plateBorders.append(sf::Vertex{ p3, borderColor });
+		//			}
+		//			
+		//			if (c.isCraton != bottomCell.isCraton)
+		//			{
+		//				cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
+		//				cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+		//			}
+
+		//			if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
+		//			{
+		//				coastlines.push_back({ p2, p3, "COASTLINES", 4 });
+		//			}
+
+		//			if (exportDxf && c.plateId != 0xFF)
+		//			{
+		//				int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
+		//				elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
+		//			}
+		//		}
+		//	}
+		//}
+
+		for (int32_t ndx = 0; ndx < totalCells; ndx++)
 		{
-			for (int32_t x = 0; x < gridW; x++)
+			cell c = tecPlates.getCell(ndx);
+			sf::Color cellColor = sf::Color::Transparent;
+		
+			if (c.plateId != 0xFF)
 			{
-				int32_t ndx = y * gridW + x;
-				cell c = tecPlates.getCell(ndx);
-
-				sf::Color cellColor = sf::Color::Transparent;
-
-				if (c.plateId != 0xFF)
+				if (viewPlates)
 				{
-					if (viewPlates)
+					cellColor = tecPlates.getPlateColor(c.plateId);
+					if (c.isCraton)
 					{
-						cellColor = tecPlates.getPlateColor(c.plateId);  
-						if (c.isCraton)                                                   // lighten cell color if it part of a craton
-						{
-							cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
-							cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
-							cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
-						}
-					}
-					else
-					{
-						if (c.elevation < -0.1f) cellColor = sf::Color(12, 24, 82);         // Trench
-						else if (c.elevation < 0.0f) cellColor = sf::Color(32, 80, 168);    // Ocean Shelf
-						else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
-						else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
-						else                          cellColor = sf::Color(240, 240, 245); // Glaciers
+						cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
+						cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
+						cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
 					}
 				}
-
-				// compute bounding corners
-				float_t dLon = 2.0f * PI / gridW;
-				float_t dLat = PI / gridH;
-
-				float lonLeft = c.lon;
-				float lonRight = (x == gridW - 1) ? PI : std::min(static_cast<float_t>(PI), c.lon + dLon);
-				float latTop = c.lat;
-				float latBot = (y == gridH - 1) ? (-PI * 0.5f) : std::max(static_cast<float_t>(-PI) * 0.5f, c.lat - dLat);
-
-
-				auto c0 = pproj->convert(latTop, lonLeft);
-				auto c1 = pproj->convert(latTop, lonRight);
-				auto c2 = pproj->convert(latBot, lonLeft);
-				auto c3 = pproj->convert(latBot, lonRight);
-
-				sf::Vector2f p0 = { static_cast<float_t>(c0.first), static_cast<float_t>(c0.second) };
-				sf::Vector2f p1 = { static_cast<float_t>(c1.first), static_cast<float_t>(c1.second) };
-				sf::Vector2f p2 = { static_cast<float_t>(c2.first), static_cast<float_t>(c2.second) };
-				sf::Vector2f p3 = { static_cast<float_t>(c3.first), static_cast<float_t>(c3.second) };
-				
-				int vertexNdx = ndx * 6;
-				//// set up vertex array, CCW winding order
-				vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
-				vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
-				vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
-				vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
-				vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
-				vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
-
-				// construct plate border (skip wrapping across the \pm 180 antimeridian
-				if (x + 1 < gridW)
+				else
 				{
-					cell rightCell = tecPlates.getCell(y * gridW + (x + 1));
-					if (c.plateId != rightCell.plateId)
-					{
-						plateBorders.append(sf::Vertex{ p1, borderColor });
-						plateBorders.append(sf::Vertex{ p3, borderColor });
-					}
-					
-					if (c.isCraton != rightCell.isCraton)
-					{
-						cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
-						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
-					}
-
-					if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
-					{
-						coastlines.push_back({ p1, p3, "COASTLINES", 4 });
-					}
+					if (c.elevation < -0.1f)      cellColor = sf::Color(12, 24, 82);    // Trench
+					else if (c.elevation < 0.0f)  cellColor = sf::Color(32, 80, 168);   // Ocean Shelf
+					else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
+					else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
+					else                          cellColor = sf::Color(240, 240, 245); // Glaciers
 				}
-
-				if (y + 1 < gridH)
+			}
+		
+			std::pair<double_t, double_t> c0, c1, c2, c3;
+			int32_t rightIdx = -1;
+			int32_t bottomIdx = -1;
+			ptess->getCellRenderBounds(ndx, c, c0, c1, c2, c3, rightIdx, bottomIdx);
+		
+			auto p0d = pproj->convert(c0.first, c0.second);
+			auto p1d = pproj->convert(c1.first, c1.second);
+			auto p2d = pproj->convert(c2.first, c2.second);
+			auto p3d = pproj->convert(c3.first, c3.second);
+		
+			sf::Vector2f p0 = { static_cast<float_t>(p0d.first), static_cast<float_t>(p0d.second) };
+			sf::Vector2f p1 = { static_cast<float_t>(p1d.first), static_cast<float_t>(p1d.second) };
+			sf::Vector2f p2 = { static_cast<float_t>(p2d.first), static_cast<float_t>(p2d.second) };
+			sf::Vector2f p3 = { static_cast<float_t>(p3d.first), static_cast<float_t>(p3d.second) };
+		
+			int vertexNdx = ndx * 6;
+			vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
+			vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
+			vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
+			vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
+			vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
+			vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
+		
+			if (rightIdx >= 0)
+			{
+				cell rightCell = tecPlates.getCell(rightIdx);
+				if (c.plateId != rightCell.plateId)
 				{
-					cell bottomCell = tecPlates.getCell((y + 1) * gridW + x);
-					if (c.plateId != bottomCell.plateId)
-					{
-						plateBorders.append(sf::Vertex{ p2, borderColor });
-						plateBorders.append(sf::Vertex{ p3, borderColor });
-					}
-					
-					if (c.isCraton != bottomCell.isCraton)
-					{
-						cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
-						cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
-					}
-
-					if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
-					{
-						coastlines.push_back({ p2, p3, "COASTLINES", 4 });
-					}
-
-					if (exportDxf && c.plateId != 0xFF)
-					{
-						int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
-						elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
-					}
+					plateBorders.append(sf::Vertex{ p1, borderColor });
+					plateBorders.append(sf::Vertex{ p3, borderColor });
+				}
+				if (c.isCraton != rightCell.isCraton)
+				{
+					cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
+					cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+				}
+				if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
+				{
+					coastlines.push_back({ p1, p3, "COASTLINES", 4 });
+				}
+			}
+		
+			if (bottomIdx >= 0)
+			{
+				cell bottomCell = tecPlates.getCell(bottomIdx);
+				if (c.plateId != bottomCell.plateId)
+				{
+					plateBorders.append(sf::Vertex{ p2, borderColor });
+					plateBorders.append(sf::Vertex{ p3, borderColor });
+				}
+				if (c.isCraton != bottomCell.isCraton)
+				{
+					cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
+					cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+				}
+				if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
+				{
+					coastlines.push_back({ p2, p3, "COASTLINES", 4 });
+				}
+				if (exportDxf && c.plateId != 0xFF)
+				{
+					int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
+					elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
 				}
 			}
 		}
@@ -382,7 +503,8 @@ int main(int argc, char** argv)
 			std::string fileName = "tectonics_" + std::to_string(static_cast<int>(tecPlates.getElapsedTime())) + "Ma.dxf";
 			float_t curHeight = static_cast<float_t>(window.getSize().y);
 			dxfExporter  exporter(fileName, curHeight);
-			if (exporter.exportMap(plateBorders, cratonBorders, coastlines, gradicule, elevationFaces))
+			// TODO need to convert sf::VextexArray (pproj->getGradiculeLine) into std::vector<VertexArray>
+			if (exporter.exportMap(plateBorders, cratonBorders, coastlines, {}, elevationFaces))
 			{
 				CLogger::getInstance()->outMsg(0, CLogger::level::SUCCESS, "[+] Exported DXF File %s", fileName.c_str());
 			}
@@ -395,18 +517,12 @@ int main(int argc, char** argv)
 		window.draw(vertexArray);                             // Z-order is determined by order of drawing
 		if (drawPlateBorders) window.draw(cratonBorders);
 		if (drawPlateBorders) window.draw(plateBorders);
-		if (drawGradicule)  
+		if (drawGradicule)
 		{
-			for (sf::VertexArray& va : gradicule)
+			for (auto va : pproj->getGradicule())
 			{
-				//if (once) std::cout << "line: ";
-				//if (once)
-				//	for (auto [v, c, t] : va)
-				//		std::cout << "(" << v.x << "," << v.y << ")";
 				window.draw(va);
-				//if (once) std::cout << std::endl;
 			}
-			//once = false;
 		}
 		window.draw(timeText);
 		window.display();

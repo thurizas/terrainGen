@@ -1,0 +1,30 @@
+#ifndef _recttess_h_
+#define _recttess_h_
+
+#include "common.h"
+#include "tessellation.h"
+#include "constants.h"
+
+class rectTess : public tessellation
+{
+public:
+  rectTess(int32_t gridW, int32_t gridH);
+  ~rectTess() override = default;
+
+  std::string getName() const override { return "rectangular"; }
+  int32_t getCellCount() const override { return m_gridW * m_gridH; }
+
+  void initCells(std::vector<cell>& grid) const override;
+  int32_t vecToCellIndex(const sf::Vector3f& v) const override;
+  float_t sampleElevation(const std::vector<cell>& grid, const sf::Vector3f& v) const override;
+  std::vector<int32_t> getNeighbors(int32_t cellIdx) const override;
+
+  void getCellRenderBounds(int32_t cellIdx, const cell& c, point2d& topLeft, point2d& topRight, point2d& botLeft, std::pair<double_t, double_t>& botRight, int32_t& rightNeighborIdx, int32_t& bottomNeighborIdx) const override;
+
+private:
+  int32_t m_gridW;
+  int32_t m_gridH;
+};
+
+#endif
+

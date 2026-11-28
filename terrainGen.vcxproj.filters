@@ -59,6 +59,9 @@
     <ClCompile Include="icosahedralProj.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="rectTess.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="constants.h">
@@ -101,6 +104,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="icosahedralProj.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="tessellation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="rectTess.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

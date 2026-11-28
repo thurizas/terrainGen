@@ -41,20 +41,20 @@ sf::Vector3f rotateVector(const sf::Vector3f& v, const sf::Vector3f& k, float_t 
 }
 
 // Converts a 3D unit vector back to grid indices (Nearest-Neighbor for Plate ID)
-int vecToGridIndex(const sf::Vector3f& v, int gridW, int gridH)
-{
-  float lat = std::asin(std::clamp(v.z, -1.0f, 1.0f));
-  float lon = std::atan2(v.y, v.x);
-
-  int x = static_cast<int>(((lon + PI) / (2.0f * PI)) * gridW) % gridW;
-  if (x < 0) x += gridW;
-
-  int y = std::clamp(static_cast<int>(((PI * 0.5f - lat) / PI) * gridH), 0, gridH - 1);
-  return y * gridW + x;
-}
+//int vecToGridIndex(const sf::Vector3f& v, int gridW, int gridH)
+//{
+//  float lat = std::asin(std::clamp(v.z, -1.0f, 1.0f));
+//  float lon = std::atan2(v.y, v.x);
+//
+//  int x = static_cast<int>(((lon + PI) / (2.0f * PI)) * gridW) % gridW;
+//  if (x < 0) x += gridW;
+//
+//  int y = std::clamp(static_cast<int>(((PI * 0.5f - lat) / PI) * gridH), 0, gridH - 1);
+//  return y * gridW + x;
+//}
 
 // Bilinearly samples elevation from a grid to prevent terrain striping
-float sampleElevationBilinear(const std::vector<cell>& grid, const sf::Vector3f& v, int gridW, int gridH)
+/*float sampleElevationBilinear(const std::vector<cell>& grid, const sf::Vector3f& v, int gridW, int gridH)
 {
   float lat = std::asin(std::clamp(v.z, -1.0f, 1.0f));
   float lon = std::atan2(v.y, v.x);
@@ -82,7 +82,7 @@ float sampleElevationBilinear(const std::vector<cell>& grid, const sf::Vector3f&
   float top = e00 * (1.0f - tx) + e10 * tx;
   float bot = e01 * (1.0f - tx) + e11 * tx;
   return top * (1.0f - ty) + bot * ty;
-}
+}*/
 
 float_t getBuoyancyScore(const cell& initCell)
 {
