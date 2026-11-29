@@ -33,10 +33,7 @@ public:
   virtual void getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const = 0;   // NEW
   virtual void getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdges) const = 0; // NEW
 
-  // Returns the 4 corner coordinates (lat, lon) in radians for quad rendering:
-  // [0]=TopLeft, [1]=TopRight, [2]=BottomLeft, [3]=BottomRight
-  // Also indicates whether right/bottom neighbors exist for border line generation
-  //virtual void getCellRenderBounds(int32_t cellIdx, const cell& c, point2d& topLeft, point2d& topRight, point2d& botLeft, point2d& botRight, int32_t& rightNeighborIdx, int32_t& bottomNeighborIdx) const = 0;
+  virtual int32_t getCellFaceHint(int32_t cellIdx) const { return -1; }
 };
 
 #endif

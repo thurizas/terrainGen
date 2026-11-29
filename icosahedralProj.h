@@ -26,6 +26,7 @@ public:
   std::pair<double_t, double_t> getWindowSize() override;
 
   std::pair<double_t, double_t> convert(double_t, double_t) override;
+  std::pair<double_t, double_t> convert(double_t, double_t, int32_t faceHint) override;
 
   // Convenience helper returning sf::Vector2f directly for SFML 3.0 drawing
   sf::Vector2f convertToVec2f(double_t lat, double_t lon) const;

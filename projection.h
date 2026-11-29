@@ -21,6 +21,10 @@ public:
   virtual std::pair<double_t, double_t> getWindowSize() = 0;
 
   virtual std::pair<double_t, double_t> convert(double_t, double_t) = 0;  // convert from(lat, long) -> (x,y)
+  virtual std::pair<double_t, double_t> convert(double_t lat, double_t lon, int32_t faceHint)
+  {
+    return convert(lat, lon);
+  }
   //virtual std::vector<sf::VertexArray> buildGradicule() = 0;
   virtual std::vector<sf::VertexArray> getGradicule() = 0;
   virtual sf::VertexArray getGradiculeLine() = 0;

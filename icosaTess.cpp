@@ -79,6 +79,7 @@ void icosaTess::buildMesh()
     TriNode root;
     root.v = { baseFaces[i][0], baseFaces[i][1], baseFaces[i][2] };
     root.children = { -1, -1, -1, -1 };
+    root.baseFace = i;
     m_nodes.push_back(root);
   }
 
@@ -131,6 +132,7 @@ void icosaTess::buildMesh()
         TriNode child;
         child.v = subTris[c];
         child.children = { -1, -1, -1, -1 };
+        child.baseFace = m_nodes[nodeIdx].baseFace;
         m_nodes.push_back(child);
 
         m_nodes[nodeIdx].children[c] = childIdx;
@@ -158,14 +160,22 @@ void icosaTess::buildMesh()
     }
 
     // Unwrap vertices crossing the +/- PI antimeridian so 2D polygons stay local
-    double_t refLon = leaf.latLonVerts[0].second;
-    for (int k = 1; k < 3; ++k)
+    //double_t refLon = leaf.latLonVerts[0].second;
+    // for (int k = 1; k < 3; ++k)
+    // {
+    //   double_t& lon = leaf.latLonVerts[k].second;
+    //   if (lon - refLon > PI)       lon -= 2.0 * PI;
+    //   else if (refLon - lon > PI)  lon += 2.0 * PI;
+    // }
+    double_t refLon = vecToLatLon(leaf.centroid).second;
+    for (int k = 0; k < 3; ++k)
     {
+      leaf.latLonVerts[k] = vecToLatLon(m_vertices[leaf.v[k]]);
       double_t& lon = leaf.latLonVerts[k].second;
       if (lon - refLon > PI)       lon -= 2.0 * PI;
       else if (refLon - lon > PI)  lon += 2.0 * PI;
     }
-
+    leaf.baseFace = m_nodes[nodeIdx].baseFace;
     m_leafFaces.push_back(leaf);
   }
 }
@@ -324,6 +334,13 @@ std::vector<int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
     if (n >= 0) result.push_back(n);
   }
   return result;
+}
+
+int32_t icosaTess::getCellFaceHint(int32_t cellIdx) const
+{
+  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_leafFaces.size()))
+    return -1;
+  return m_leafFaces[cellIdx].baseFace;
 }
 
 void icosaTess::getCellPolygon(int32_t cellIdx, std::vector<std::pair<double_t, double_t>>& outVertices) const

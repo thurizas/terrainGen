@@ -24,11 +24,14 @@ public:
   void getCellPolygon(int32_t cellIdx,std::vector<std::pair<double_t, double_t>>& outVertices) const override;
   void getCellUniqueEdges(int32_t cellIdx,std::vector<cellEdge>& outEdges) const override;
 
+  int32_t getCellFaceHint(int32_t cellIdx) const override;
+
 private:
   struct TriNode
   {
     std::array<int32_t, 3> v;         // Vertex indices into m_vertices
     std::array<int32_t, 4> children;  // Child TriNode indices (-1 if leaf)
+    int32_t baseFace = -1;            // Root icosahedron face [0,19]
     int32_t leafIdx = -1;             // Index into m_leafFaces (if leaf)
   };
 
@@ -36,6 +39,7 @@ private:
   {
     std::array<int32_t, 3> v;                                 // Vertex indices into m_vertices
     std::array<int32_t, 3> neighbors;                         // Adjacent leaf face indices
+    int32_t baseFace = -1;                                    // Root icosahedron face [0,19]
     sf::Vector3f centroid;                                    // Normalized 3D center
     std::array<std::pair<double_t, double_t>, 3> latLonVerts; // Unwrapped (lat, lon)
   };

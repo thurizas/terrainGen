@@ -376,6 +376,17 @@ std::pair<double_t, double_t> icosahedralProj::convert(double_t lat, double_t lo
     return { pos.x, pos.y };
 }
 
+std::pair<double_t, double_t> icosahedralProj::convert(double_t lat, double_t lon, int32_t faceHint)
+{
+  if (faceHint >= 0 && faceHint < 20)
+  {
+    Vector3d P = latLonToCartesian(lat, lon);
+    Vector2d pos = projectCartesianOnFace(P, faceHint);
+    return { pos.x, pos.y };
+  }
+  return convert(lat, lon);
+}
+
 
 
 
