@@ -357,6 +357,196 @@ Vector2d icosahedralProj::projectPoint(double_t lat, double_t lon, int& outFaceI
 }
 
 
+std::vector<std::vector<sf::Vector2f>> icosahedralProj::projectPolygon(const std::vector<std::pair<double_t, double_t>>& latLonVerts, int32_t faceHint)
+{
+  std::vector<std::vector<sf::Vector2f>> result;
+  if (latLonVerts.size() < 3)
+    return result;
+
+  // Fast path: cell already belongs to a single icosahedral face (e.g. icosaTess)
+  if (faceHint >= 0 && faceHint < 20)
+  {
+    std::vector<sf::Vector2f> poly;
+    poly.reserve(latLonVerts.size());
+    for (const auto& [lat, lon] : latLonVerts)
+    {
+      Vector3d P = latLonToCartesian(lat, lon);
+      Vector2d p2d = projectCartesianOnFace(P, faceHint);
+      poly.push_back({ static_cast<float_t>(p2d.x), static_cast<float_t>(p2d.y) });
+    }
+    result.push_back(std::move(poly));
+    return result;
+  }
+
+  // 1. Convert polygon corners to 3D unit vectors (deduplicating collapsed pole vertices)
+  std::vector<Vector3d> poly3D;
+  poly3D.reserve(latLonVerts.size());
+  for (const auto& [lat, lon] : latLonVerts)
+  {
+    Vector3d P = latLonToCartesian(lat, lon);
+    if (!poly3D.empty())
+    {
+      Vector3d d = P - poly3D.back();
+      if (dot(d, d) < 1e-14) continue;
+    }
+    poly3D.push_back(P);
+  }
+  if (poly3D.size() > 1)
+  {
+    Vector3d d = poly3D.front() - poly3D.back();
+    if (dot(d, d) < 1e-14) poly3D.pop_back();
+  }
+  if (poly3D.size() < 3)
+    return result;
+
+  // Compute polygon centroid & angular bounding radius for quick face rejection
+  Vector3d polyCenter{ 0.0, 0.0, 0.0 };
+  for (const auto& p : poly3D) polyCenter = polyCenter + p;
+  double_t centerLen = std::sqrt(dot(polyCenter, polyCenter));
+  if (centerLen <= 1e-12) return result;
+  polyCenter = polyCenter * (1.0 / centerLen);
+
+  double_t minCosPoly = 1.0;
+  for (const auto& p : poly3D)
+  {
+    minCosPoly = std::min(minCosPoly, dot(polyCenter, p));
+  }
+  double_t polyAngularRadius = std::acos(std::clamp(minCosPoly, -1.0, 1.0));
+  // Max circumradius of a regular spherical icosahedron face is ~0.65236 rad (~37.38 deg)
+  const double_t maxSepCos = std::cos(std::min(PI, polyAngularRadius + 0.68));
+
+  // 2. Sutherland-Hodgman spherical clipping against each candidate icosahedral face
+  for (int faceIdx = 0; faceIdx < 20; ++faceIdx)
+  {
+    const Vector3d& A = m_vertices3D[m_faces[faceIdx][0]];
+    const Vector3d& B = m_vertices3D[m_faces[faceIdx][1]];
+    const Vector3d& C = m_vertices3D[m_faces[faceIdx][2]];
+
+    Vector3d faceCenter = A + B + C;
+    double_t fLen = std::sqrt(dot(faceCenter, faceCenter));
+    faceCenter = faceCenter * (1.0 / fLen);
+
+    if (dot(polyCenter, faceCenter) < maxSepCos)
+      continue;
+
+    std::vector<Vector3d> clipped = poly3D;
+
+    // Clip against the 3 great-circle edge planes of faceIdx
+    for (int e = 0; e < 3 && !clipped.empty(); ++e)
+    {
+      const Vector3d& V1 = m_vertices3D[m_faces[faceIdx][e]];
+      const Vector3d& V2 = m_vertices3D[m_faces[faceIdx][(e + 1) % 3]];
+
+      // Outward winding is CCW, so cross(V1, V2) points into the interior of the spherical triangle
+      Vector3d planeNormal = cross(V1, V2);
+
+      std::vector<Vector3d> nextClipped;
+      nextClipped.reserve(clipped.size() + 1);
+
+      for (size_t i = 0; i < clipped.size(); ++i)
+      {
+        const Vector3d& S = clipped[i];
+        const Vector3d& E = clipped[(i + 1) % clipped.size()];
+
+        double_t dS = dot(planeNormal, S);
+        double_t dE = dot(planeNormal, E);
+        bool inS = (dS >= -1e-11);
+        bool inE = (dE >= -1e-11);
+
+        if (inS && inE)
+        {
+          nextClipped.push_back(E);
+        }
+        else if (inS && !inE)
+        {
+          // Edge exits face: compute great-circle intersection and normalize onto unit sphere
+          double_t denom = dS - dE;
+          if (std::abs(denom) > 1e-15)
+          {
+            double_t t = dS / denom;
+            Vector3d I = S + (E - S) * t;
+            double_t iLen = std::sqrt(dot(I, I));
+            if (iLen > 1e-15) nextClipped.push_back(I * (1.0 / iLen));
+          }
+        }
+        else if (!inS && inE)
+        {
+          // Edge enters face: add intersection then E
+          double_t denom = dS - dE;
+          if (std::abs(denom) > 1e-15)
+          {
+            double_t t = dS / denom;
+            Vector3d I = S + (E - S) * t;
+            double_t iLen = std::sqrt(dot(I, I));
+            if (iLen > 1e-15) nextClipped.push_back(I * (1.0 / iLen));
+          }
+          nextClipped.push_back(E);
+        }
+      }
+
+      clipped = std::move(nextClipped);
+    }
+
+    // 3. Project the surviving clipped 3D polygon onto this face's 2D unfolded triangle
+    if (clipped.size() >= 3)
+    {
+      std::vector<sf::Vector2f> poly2D;
+      poly2D.reserve(clipped.size());
+      for (const auto& P : clipped)
+      {
+        Vector2d p2d = projectCartesianOnFace(P, faceIdx);
+        poly2D.push_back({ static_cast<float_t>(p2d.x), static_cast<float_t>(p2d.y) });
+      }
+      result.push_back(std::move(poly2D));
+    }
+  }
+
+  return result;
+}
+
+
+std::vector<std::pair<sf::Vector2f, sf::Vector2f>> icosahedralProj::projectSegment(std::pair<double_t, double_t> v0,std::pair<double_t, double_t> v1,int32_t faceHint)
+{
+  auto toSf2f = [](const Vector2d& v) -> sf::Vector2f {
+    return { static_cast<float_t>(v.x), static_cast<float_t>(v.y) };
+    };
+
+  if (faceHint >= 0 && faceHint < 20)
+  {
+    Vector3d P0 = latLonToCartesian(v0.first, v0.second);
+    Vector3d P1 = latLonToCartesian(v1.first, v1.second);
+    return { {
+      toSf2f(projectCartesianOnFace(P0, faceHint)),
+      toSf2f(projectCartesianOnFace(P1, faceHint))
+    } };
+  }
+
+  int face0 = -1;
+  int face1 = -1;
+  Vector2d p0_2d = projectPoint(v0.first, v0.second, face0);
+  Vector2d p1_2d = projectPoint(v1.first, v1.second, face1);
+
+  if (areFacesAdjacentIn2D(face0, face1))
+  {
+    return { { toSf2f(p0_2d), toSf2f(p1_2d) } };
+  }
+
+  // Segment crosses a cut on the unfolded 2D net: split at the exact 3D edge intersection
+  Vector3d P0 = latLonToCartesian(v0.first, v0.second);
+  Vector3d P1 = latLonToCartesian(v1.first, v1.second);
+  Vector3d hit3D = findEdgeIntersection3D(P0, P1, face0);
+
+  Vector2d exit0 = projectCartesianOnFace(hit3D, face0);
+  Vector2d entry1 = projectCartesianOnFace(hit3D, face1);
+
+  std::vector<std::pair<sf::Vector2f, sf::Vector2f>> segs;
+  segs.reserve(2);
+  segs.push_back({ toSf2f(p0_2d), toSf2f(exit0) });
+  segs.push_back({ toSf2f(entry1), toSf2f(p1_2d) });
+  return segs;
+}
+
+
 
 Vector2d icosahedralProj::convertToVec2d(double_t lat, double_t lon) const 
 {
@@ -548,7 +738,7 @@ Vector3d icosahedralProj::cross(const Vector3d& a, const Vector3d& b) {
 
 Vector3d icosahedralProj::normalize(const Vector3d& v)
 {
-  double_t len = std::sqrt(v.x * v.x + v.y * v.y * v.z * v.z);
+  double_t len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
   if (len < 1e-15) return { 0.0, 0.0, 0.0 };
   else return { v.x / len, v.y / len, v.z / len };
 }

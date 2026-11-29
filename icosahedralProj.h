@@ -32,6 +32,9 @@ public:
   sf::Vector2f convertToVec2f(double_t lat, double_t lon) const;
   Vector2d convertToVec2d(double_t lat, double_t lon) const;
   
+  std::vector<std::vector<sf::Vector2f>> projectPolygon(const std::vector<std::pair<double_t, double_t>>& latLonVerts, int32_t faceHint = -1) override;
+  std::vector<std::pair<sf::Vector2f, sf::Vector2f>> projectSegment(std::pair<double_t, double_t> v0,std::pair<double_t, double_t> v1,int32_t faceHint = -1) override;
+
   std::vector<sf::VertexArray> getGradicule() override { return m_vecVA; }
   sf::VertexArray getGradiculeLine() override;
 

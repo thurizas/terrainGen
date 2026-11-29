@@ -103,7 +103,11 @@ int main(int argc, char** argv)
 			if(projName == "equalearth") {	proj = projType::EQUALEARTH;}
 			else if(projName == "mollweide") {proj = projType::MOLLWEIDE;}
 			else if (projName == "icosahedron") { proj = projType::ICOSAHEDRON; }
-			else { proj = projType::UNDEFINED; }
+			else 
+			{ 
+				proj = projType::UNDEFINED; 
+				std::cout << "unknown or unsupported projection type: " << projName << std::endl;
+			}
 		}
 		break;		
 	
@@ -152,9 +156,17 @@ int main(int argc, char** argv)
 		}
 	}
 
+	// make sure we have a valid tessellation method and a valid projection
 	if (tess == tessType::TESS_UNDEFINED)
 	{
 		std::cerr << "Unknown tessellation type specified." << std::endl;
+		showHelp(argv[0]);
+		return EXIT_FAILURE;
+	}
+
+	if (proj == projType::UNDEFINED)
+	{
+		std::cerr << "Unknown projection type specified." << std::endl;
 		showHelp(argv[0]);
 		return EXIT_FAILURE;
 	}
@@ -336,47 +348,90 @@ int main(int argc, char** argv)
 			}
 
 			int32_t faceHint = ptess->getCellFaceHint(ndx);
-
 			ptess->getCellPolygon(ndx, polyVerts);
-			screenPts.clear();
-			for (const auto& [lat, lon] : polyVerts)
+
+			// Project (and clip if on an interrupted projection) the cell polygon
+			auto clippedPolys = pproj->projectPolygon(polyVerts, faceHint);
+			for (const auto& screenPts : clippedPolys)
 			{
-				auto mapped = pproj->convert(lat, lon, faceHint);
-				screenPts.push_back({ static_cast<float_t>(mapped.first), static_cast<float_t>(mapped.second) });
+				for (size_t k = 1; k + 1 < screenPts.size(); ++k)
+				{
+					vertexArray.append(sf::Vertex{ screenPts[0], cellColor});
+					vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
+					vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
+				}
 			}
 
-			// Fan-triangulate any convex N-gon (1 triangle for 3-gons, 2 triangles for 4-gons)
-			for (size_t k = 1; k + 1 < screenPts.size(); ++k)
-			{
-				vertexArray.append(sf::Vertex{ screenPts[0], cellColor });
-				vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
-				vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
-			}
-
+			// Draw shared cell borders (plate boundaries, cratons, coastlines)
 			ptess->getCellUniqueEdges(ndx, uniqueEdges);
+			//const float_t maxEdgeScreenDistSq = static_cast<float_t>(window.getSize().x * window.getSize().x) * 0.01f;
+
+			//for (const auto& edge : uniqueEdges)
+			//{
+			//	cell nCell = tecPlates.getCell(edge.neighborIdx);
+			//	bool diffPlate = (c.plateId != nCell.plateId);
+			//	bool diffCraton = (c.isCraton != nCell.isCraton);
+			//	bool diffCoast = ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f));
+
+			//	if (!diffPlate && !diffCraton && !diffCoast)
+			//		continue;
+
+			//	auto e0d = pproj->convert(edge.v0.first, edge.v0.second, faceHint);
+			//	auto e1d = pproj->convert(edge.v1.first, edge.v1.second, faceHint);
+			//	sf::Vector2f e0{ static_cast<float_t>(e0d.first), static_cast<float_t>(e0d.second) };
+			//	sf::Vector2f e1{ static_cast<float_t>(e1d.first), static_cast<float_t>(e1d.second) };
+
+			//	// Skip border segments whose endpoints landed on disconnected gores of the net
+			//	float_t dx = e1.x - e0.x;
+			//	float_t dy = e1.y - e0.y;
+			//	if ((dx * dx + dy * dy) > maxEdgeScreenDistSq)
+			//		continue;
+
+			//	if (diffPlate)
+			//	{
+			//		plateBorders.append(sf::Vertex{ e0, borderColor });
+			//		plateBorders.append(sf::Vertex{ e1, borderColor });
+			//	}
+			//	if (diffCraton)
+			//	{
+			//		cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
+			//		cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
+			//	}
+			//	if (diffCoast)
+			//	{
+			//		coastlines.push_back({ e0, e1, "COASTLINES", 4 });
+			//	}
+			//}
 			for (const auto& edge : uniqueEdges)
 			{
 				cell nCell = tecPlates.getCell(edge.neighborIdx);
-				auto e0d = pproj->convert(edge.v0.first, edge.v0.second, faceHint);
-				auto e1d = pproj->convert(edge.v1.first, edge.v1.second, faceHint);
-				sf::Vector2f e0{ static_cast<float_t>(e0d.first), static_cast<float_t>(e0d.second) };
-				sf::Vector2f e1{ static_cast<float_t>(e1d.first), static_cast<float_t>(e1d.second) };
+				bool diffPlate = (c.plateId != nCell.plateId);
+				bool diffCraton = (c.isCraton != nCell.isCraton);
+				bool diffCoast = ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f));
 
-				if (c.plateId != nCell.plateId)
+				if (!diffPlate && !diffCraton && !diffCoast)
+					continue;
+
+				auto segs = pproj->projectSegment(edge.v0, edge.v1, faceHint);
+				for (const auto& [e0, e1] : segs)
 				{
-					plateBorders.append(sf::Vertex{ e0, borderColor });
-					plateBorders.append(sf::Vertex{ e1, borderColor });
-				}
-				if (c.isCraton != nCell.isCraton)
-				{
-					cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
-					cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
-				}
-				if ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f))
-				{
-					coastlines.push_back({ e0, e1, "COASTLINES", 4 });
+					if (diffPlate)
+					{
+						plateBorders.append(sf::Vertex{ e0, borderColor });
+						plateBorders.append(sf::Vertex{ e1, borderColor });
+					}
+					if (diffCraton)
+					{
+						cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
+						cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
+					}
+					if (diffCoast)
+					{
+						coastlines.push_back({ e0, e1, "COASTLINES", 4 });
+					}
 				}
 			}
+
 		}
 
 		// set up status string
@@ -411,7 +466,7 @@ int main(int argc, char** argv)
 		if (drawPlateBorders) window.draw(plateBorders);
 		if (drawGradicule)
 		{
-			for (auto va : pproj->getGradicule())
+			for (auto& va : pproj->getGradicule())
 			{
 				window.draw(va);
 			}
