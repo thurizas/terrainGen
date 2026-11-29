@@ -112,6 +112,7 @@
     <ClCompile Include="equalEarthProj.cpp" />
     <ClCompile Include="grid.cpp" />
     <ClCompile Include="icosahedralProj.cpp" />
+    <ClCompile Include="icosaTess.cpp" />
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mollweide.cpp" />
@@ -129,6 +130,7 @@
     <ClInclude Include="equalEarthProj.h" />
     <ClInclude Include="grid.h" />
     <ClInclude Include="icosahedralProj.h" />
+    <ClInclude Include="icosaTess.h" />
     <ClInclude Include="logger.h" />
     <ClInclude Include="Mollweide.h" />
     <ClInclude Include="noise.h" />

@@ -62,6 +62,9 @@
     <ClCompile Include="rectTess.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="icosaTess.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="constants.h">
@@ -110,6 +113,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="rectTess.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="icosaTess.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

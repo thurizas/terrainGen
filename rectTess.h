@@ -19,11 +19,18 @@ public:
   float_t sampleElevation(const std::vector<cell>& grid, const sf::Vector3f& v) const override;
   std::vector<int32_t> getNeighbors(int32_t cellIdx) const override;
 
-  void getCellRenderBounds(int32_t cellIdx, const cell& c, point2d& topLeft, point2d& topRight, point2d& botLeft, std::pair<double_t, double_t>& botRight, int32_t& rightNeighborIdx, int32_t& bottomNeighborIdx) const override;
+
+  virtual void getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const;
+  virtual void getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdges) const; 
+
+  //void getCellRenderBounds(int32_t cellIdx, const cell& c, point2d& topLeft, point2d& topRight, point2d& botLeft, std::pair<double_t, double_t>& botRight, int32_t& rightNeighborIdx, int32_t& bottomNeighborIdx) const override;
 
 private:
   int32_t m_gridW;
   int32_t m_gridH;
+
+  std::pair<float_t, float_t> cellOriginLatLon(int32_t cellIdx) const;
+
 };
 
 #endif

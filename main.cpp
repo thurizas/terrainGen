@@ -3,10 +3,9 @@
 #include <string>
 #include <vector>
 #include <random>
+#include <optional>
 #include <cmath>
 #include <cctype>
-
-
 
 #include "constants.h"
 #include "console.h"
@@ -14,6 +13,7 @@
 #include "tectonics.h"
 #include "tessellation.h"
 #include "rectTess.h"
+#include "icosaTess.h"
 #include "projection.h"
 #include "equalEarthProj.h"
 #include "Mollweide.h"
@@ -31,13 +31,13 @@
 
 #include <iostream>
 
-//void buildGradicule(gradicule*, std::vector<sf::VertexArray>*);
+std::pair<std::string, std::optional<int32_t>>  parseCmdOption(std::string);
 bool isInteger(const char* bp);
 void showVersion(const char*);
 void showHelp(const char*);
 
 enum projType:int16_t {UNDEFINED=-1, EQUALEARTH = 1, MOLLWEIDE = 2, ICOSAHEDRON=3};
-enum tessType :int8_t { TESS_UNDEFINED = -1, TESS_RECT = 1 };
+enum tessType :int8_t { TESS_UNDEFINED = -1, TESS_RECT = 1, TESS_ICOS = 2 };
 
 int main(int argc, char** argv)
 {
@@ -53,6 +53,7 @@ int main(int argc, char** argv)
 	uint32_t  seed = 0xFFFFFFFF;
 	projType  proj = projType::EQUALEARTH;
 	tessType  tess = tessType::TESS_RECT;
+	int32_t   icosSubdivision = 5;
 	bool      viewPlates = true;
 	bool      drawGradicule = true;
 	bool      isPaused = false;
@@ -121,10 +122,26 @@ int main(int argc, char** argv)
 
 		case 't':
 		{
-			std::string tessName = std::string(optarg);
+			std::pair<std::string, std::optional<int32_t>> retPair = parseCmdOption(optarg);
+			std::string tessName = retPair.first;
 			std::transform(tessName.begin(), tessName.end(), tessName.begin(), [](uint8_t ch) {return std::tolower(ch); });
+
+			if (std::nullopt != retPair.second)
+			{
+				if ((tessName == "icos") || (tessName == "icosahedral"))
+				{
+					icosSubdivision = retPair.second.value();
+				}
+				else
+				{
+					std::cout << "argument to tessellation type: " << tessName << " ignored" << std::endl;
+				}
+			}
+
 			if (tessName == "rect" || tessName == "rectangular") { tess = TESS_RECT; }
+			if ((tessName == "icos") || (tessName == "icosahedral")) { tess = TESS_ICOS; }
 		}
+		break;
 
 		case '?':
 			std::cout << "Unknown command line option " << optarg[optind] << std::endl;
@@ -169,6 +186,10 @@ int main(int argc, char** argv)
 	{
 		case tessType::TESS_RECT:
 			ptess = new rectTess(gridW, gridH);
+			break;
+
+		case tessType::TESS_ICOS:
+			ptess = new icosaTess(icosSubdivision);
 			break;
 
 		default:
@@ -280,124 +301,18 @@ int main(int argc, char** argv)
 			}
 		}
 
+		sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
+		std::vector<std::pair<double_t, double_t>> polyVerts;
+		std::vector<sf::Vector2f> screenPts;
+		std::vector<cellEdge> uniqueEdges;
 
-		// populate projected coordinate models
-		//for (int32_t y = 0; y < gridH; y++)
-		//{
-		//	for (int32_t x = 0; x < gridW; x++)
-		//	{
-		//		int32_t ndx = y * gridW + x;
-		//		cell c = tecPlates.getCell(ndx);
-
-		//		sf::Color cellColor = sf::Color::Transparent;
-
-		//		if (c.plateId != 0xFF)
-		//		{
-		//			if (viewPlates)
-		//			{
-		//				cellColor = tecPlates.getPlateColor(c.plateId);  
-		//				if (c.isCraton)                                                   // lighten cell color if it part of a craton
-		//				{
-		//					cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
-		//					cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
-		//					cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
-		//				}
-		//			}
-		//			else
-		//			{
-		//				if (c.elevation < -0.1f) cellColor = sf::Color(12, 24, 82);         // Trench
-		//				else if (c.elevation < 0.0f) cellColor = sf::Color(32, 80, 168);    // Ocean Shelf
-		//				else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
-		//				else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
-		//				else                          cellColor = sf::Color(240, 240, 245); // Glaciers
-		//			}
-		//		}
-
-		//		// compute bounding corners
-		//		float_t dLon = 2.0f * PI / gridW;
-		//		float_t dLat = PI / gridH;
-
-		//		float lonLeft = c.lon;
-		//		float lonRight = (x == gridW - 1) ? PI : std::min(static_cast<float_t>(PI), c.lon + dLon);
-		//		float latTop = c.lat;
-		//		float latBot = (y == gridH - 1) ? (-PI * 0.5f) : std::max(static_cast<float_t>(-PI) * 0.5f, c.lat - dLat);
-
-
-		//		auto c0 = pproj->convert(latTop, lonLeft);
-		//		auto c1 = pproj->convert(latTop, lonRight);
-		//		auto c2 = pproj->convert(latBot, lonLeft);
-		//		auto c3 = pproj->convert(latBot, lonRight);
-
-		//		sf::Vector2f p0 = { static_cast<float_t>(c0.first), static_cast<float_t>(c0.second) };
-		//		sf::Vector2f p1 = { static_cast<float_t>(c1.first), static_cast<float_t>(c1.second) };
-		//		sf::Vector2f p2 = { static_cast<float_t>(c2.first), static_cast<float_t>(c2.second) };
-		//		sf::Vector2f p3 = { static_cast<float_t>(c3.first), static_cast<float_t>(c3.second) };
-		//		
-		//		int vertexNdx = ndx * 6;
-		//		//// set up vertex array, CCW winding order
-		//		vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
-		//		vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
-		//		vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
-		//		vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
-		//		vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
-		//		vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
-
-		//		// construct plate border (skip wrapping across the \pm 180 antimeridian
-		//		if (x + 1 < gridW)
-		//		{
-		//			cell rightCell = tecPlates.getCell(y * gridW + (x + 1));
-		//			if (c.plateId != rightCell.plateId)
-		//			{
-		//				plateBorders.append(sf::Vertex{ p1, borderColor });
-		//				plateBorders.append(sf::Vertex{ p3, borderColor });
-		//			}
-		//			
-		//			if (c.isCraton != rightCell.isCraton)
-		//			{
-		//				cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
-		//				cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
-		//			}
-
-		//			if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
-		//			{
-		//				coastlines.push_back({ p1, p3, "COASTLINES", 4 });
-		//			}
-		//		}
-
-		//		if (y + 1 < gridH)
-		//		{
-		//			cell bottomCell = tecPlates.getCell((y + 1) * gridW + x);
-		//			if (c.plateId != bottomCell.plateId)
-		//			{
-		//				plateBorders.append(sf::Vertex{ p2, borderColor });
-		//				plateBorders.append(sf::Vertex{ p3, borderColor });
-		//			}
-		//			
-		//			if (c.isCraton != bottomCell.isCraton)
-		//			{
-		//				cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
-		//				cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
-		//			}
-
-		//			if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
-		//			{
-		//				coastlines.push_back({ p2, p3, "COASTLINES", 4 });
-		//			}
-
-		//			if (exportDxf && c.plateId != 0xFF)
-		//			{
-		//				int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
-		//				elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
-		//			}
-		//		}
-		//	}
-		//}
-
+		// Inside the render loop:
+		vertexArray.clear();
 		for (int32_t ndx = 0; ndx < totalCells; ndx++)
 		{
 			cell c = tecPlates.getCell(ndx);
 			sf::Color cellColor = sf::Color::Transparent;
-		
+			
 			if (c.plateId != 0xFF)
 			{
 				if (viewPlates)
@@ -419,73 +334,142 @@ int main(int argc, char** argv)
 					else                          cellColor = sf::Color(240, 240, 245); // Glaciers
 				}
 			}
-		
-			std::pair<double_t, double_t> c0, c1, c2, c3;
-			int32_t rightIdx = -1;
-			int32_t bottomIdx = -1;
-			ptess->getCellRenderBounds(ndx, c, c0, c1, c2, c3, rightIdx, bottomIdx);
-		
-			auto p0d = pproj->convert(c0.first, c0.second);
-			auto p1d = pproj->convert(c1.first, c1.second);
-			auto p2d = pproj->convert(c2.first, c2.second);
-			auto p3d = pproj->convert(c3.first, c3.second);
-		
-			sf::Vector2f p0 = { static_cast<float_t>(p0d.first), static_cast<float_t>(p0d.second) };
-			sf::Vector2f p1 = { static_cast<float_t>(p1d.first), static_cast<float_t>(p1d.second) };
-			sf::Vector2f p2 = { static_cast<float_t>(p2d.first), static_cast<float_t>(p2d.second) };
-			sf::Vector2f p3 = { static_cast<float_t>(p3d.first), static_cast<float_t>(p3d.second) };
-		
-			int vertexNdx = ndx * 6;
-			vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
-			vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
-			vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
-			vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
-			vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
-			vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
-		
-			if (rightIdx >= 0)
+
+			ptess->getCellPolygon(ndx, polyVerts);
+			screenPts.clear();
+			for (const auto& [lat, lon] : polyVerts)
 			{
-				cell rightCell = tecPlates.getCell(rightIdx);
-				if (c.plateId != rightCell.plateId)
-				{
-					plateBorders.append(sf::Vertex{ p1, borderColor });
-					plateBorders.append(sf::Vertex{ p3, borderColor });
-				}
-				if (c.isCraton != rightCell.isCraton)
-				{
-					cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
-					cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
-				}
-				if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
-				{
-					coastlines.push_back({ p1, p3, "COASTLINES", 4 });
-				}
+				auto mapped = pproj->convert(lat, lon);
+				screenPts.push_back({ static_cast<float_t>(mapped.first), static_cast<float_t>(mapped.second) });
 			}
-		
-			if (bottomIdx >= 0)
+
+			// Fan-triangulate any convex N-gon (1 triangle for 3-gons, 2 triangles for 4-gons)
+			for (size_t k = 1; k + 1 < screenPts.size(); ++k)
 			{
-				cell bottomCell = tecPlates.getCell(bottomIdx);
-				if (c.plateId != bottomCell.plateId)
+				vertexArray.append(sf::Vertex{ screenPts[0], cellColor });
+				vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
+				vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
+			}
+
+			ptess->getCellUniqueEdges(ndx, uniqueEdges);
+			for (const auto& edge : uniqueEdges)
+			{
+				cell nCell = tecPlates.getCell(edge.neighborIdx);
+				auto e0d = pproj->convert(edge.v0.first, edge.v0.second);
+				auto e1d = pproj->convert(edge.v1.first, edge.v1.second);
+				sf::Vector2f e0{ static_cast<float_t>(e0d.first), static_cast<float_t>(e0d.second) };
+				sf::Vector2f e1{ static_cast<float_t>(e1d.first), static_cast<float_t>(e1d.second) };
+
+				if (c.plateId != nCell.plateId)
 				{
-					plateBorders.append(sf::Vertex{ p2, borderColor });
-					plateBorders.append(sf::Vertex{ p3, borderColor });
+					plateBorders.append(sf::Vertex{ e0, borderColor });
+					plateBorders.append(sf::Vertex{ e1, borderColor });
 				}
-				if (c.isCraton != bottomCell.isCraton)
+				if (c.isCraton != nCell.isCraton)
 				{
-					cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
-					cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+					cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
+					cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
 				}
-				if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
+				if ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f))
 				{
-					coastlines.push_back({ p2, p3, "COASTLINES", 4 });
-				}
-				if (exportDxf && c.plateId != 0xFF)
-				{
-					int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
-					elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
+					coastlines.push_back({ e0, e1, "COASTLINES", 4 });
 				}
 			}
 		}
+
+		//for (int32_t ndx = 0; ndx < totalCells; ndx++)
+		//{
+		//	cell c = tecPlates.getCell(ndx);
+		//	sf::Color cellColor = sf::Color::Transparent;
+		//
+		//	if (c.plateId != 0xFF)
+		//	{
+		//		if (viewPlates)
+		//		{
+		//			cellColor = tecPlates.getPlateColor(c.plateId);
+		//			if (c.isCraton)
+		//			{
+		//				cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
+		//				cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
+		//				cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
+		//			}
+		//		}
+		//		else
+		//		{
+		//			if (c.elevation < -0.1f)      cellColor = sf::Color(12, 24, 82);    // Trench
+		//			else if (c.elevation < 0.0f)  cellColor = sf::Color(32, 80, 168);   // Ocean Shelf
+		//			else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
+		//			else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
+		//			else                          cellColor = sf::Color(240, 240, 245); // Glaciers
+		//		}
+		//	}
+		//
+		//	std::pair<double_t, double_t> c0, c1, c2, c3;
+		//	int32_t rightIdx = -1;
+		//	int32_t bottomIdx = -1;
+		//	//ptess->getCellRenderBounds(ndx, c, c0, c1, c2, c3, rightIdx, bottomIdx);
+		//
+		//	auto p0d = pproj->convert(c0.first, c0.second);
+		//	auto p1d = pproj->convert(c1.first, c1.second);
+		//	auto p2d = pproj->convert(c2.first, c2.second);
+		//	auto p3d = pproj->convert(c3.first, c3.second);
+		//
+		//	sf::Vector2f p0 = { static_cast<float_t>(p0d.first), static_cast<float_t>(p0d.second) };
+		//	sf::Vector2f p1 = { static_cast<float_t>(p1d.first), static_cast<float_t>(p1d.second) };
+		//	sf::Vector2f p2 = { static_cast<float_t>(p2d.first), static_cast<float_t>(p2d.second) };
+		//	sf::Vector2f p3 = { static_cast<float_t>(p3d.first), static_cast<float_t>(p3d.second) };
+		//
+		//	int vertexNdx = ndx * 6;
+		//	vertexArray[vertexNdx + 0] = sf::Vertex{ p0, cellColor };
+		//	vertexArray[vertexNdx + 1] = sf::Vertex{ p1, cellColor };
+		//	vertexArray[vertexNdx + 2] = sf::Vertex{ p2, cellColor };
+		//	vertexArray[vertexNdx + 3] = sf::Vertex{ p1, cellColor };
+		//	vertexArray[vertexNdx + 4] = sf::Vertex{ p3, cellColor };
+		//	vertexArray[vertexNdx + 5] = sf::Vertex{ p2, cellColor };
+		//
+		//	if (rightIdx >= 0)
+		//	{
+		//		cell rightCell = tecPlates.getCell(rightIdx);
+		//		if (c.plateId != rightCell.plateId)
+		//		{
+		//			plateBorders.append(sf::Vertex{ p1, borderColor });
+		//			plateBorders.append(sf::Vertex{ p3, borderColor });
+		//		}
+		//		if (c.isCraton != rightCell.isCraton)
+		//		{
+		//			cratonBorders.append(sf::Vertex{ p1, cratonOutlineColor });
+		//			cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+		//		}
+		//		if ((c.elevation >= 0.0f) != (rightCell.elevation >= 0.0f))
+		//		{
+		//			coastlines.push_back({ p1, p3, "COASTLINES", 4 });
+		//		}
+		//	}
+		//
+		//	if (bottomIdx >= 0)
+		//	{
+		//		cell bottomCell = tecPlates.getCell(bottomIdx);
+		//		if (c.plateId != bottomCell.plateId)
+		//		{
+		//			plateBorders.append(sf::Vertex{ p2, borderColor });
+		//			plateBorders.append(sf::Vertex{ p3, borderColor });
+		//		}
+		//		if (c.isCraton != bottomCell.isCraton)
+		//		{
+		//			cratonBorders.append(sf::Vertex{ p2, cratonOutlineColor });
+		//			cratonBorders.append(sf::Vertex{ p3, cratonOutlineColor });
+		//		}
+		//		if ((c.elevation >= 0.0f) != (bottomCell.elevation >= 0.0f))
+		//		{
+		//			coastlines.push_back({ p2, p3, "COASTLINES", 4 });
+		//		}
+		//		if (exportDxf && c.plateId != 0xFF)
+		//		{
+		//			int aci = (c.elevation < 0.0f) ? 5 : (c.elevation < 0.25f ? 3 : 1);
+		//			elevationFaces.push_back({ p0, p1, p2, p3, c.elevation, "ELEVATION_MESH", aci });
+		//		}
+		//	}
+		//}
 
 		// set up status string
 		char timeBuf[64];
@@ -528,6 +512,9 @@ int main(int argc, char** argv)
 		window.display();
 	}
 
+	if (ptess != nullptr) delete ptess;
+	if (pproj != nullptr) delete pproj;
+
  	return ret;
 }
 
@@ -551,52 +538,47 @@ bool isInteger(const char * bp)
 
 
 /**********************************************************************************************************************
- * Function: buildGradicule
- * 
- * Abstract:
+ * Function: parseCmdOption
  *
- * Input   :
+ * Abstract: This parses a command line option, grabbing the command argument and then parsing out any options passed
+ *           along with the argument.  The deliminator is a color (':') and options are separated by comma's.  For 
+ *           example using the dymaxion (icosahedral subdivision) tessellation the number of subdivisions need to be 
+ *           passed:
+ *              -r icosahedral:7 would return the pair ("icosahedral:, 7)
  *
- * Returns :
+ * Input   : optarg -- [in] The optional argument to parse
+ *
+ * Returns : a std::pair of the argument value and the parameter.  
  *
  * Written : Nov 2026(gkhuber)
  *********************************************************************************************************************/
-//void buildGradicule(gradicule* pgrad, std::vector<sf::VertexArray>* pva)
-//{
-//
-//	int cntLatLines = 180.0f / pgrad->slices() + 1.0;
-//	int cntLonLines = 360.0f / pgrad->segments();
-//	sf::Color lineColor = sf::Color::Yellow;
-//
-//
-//	// build horizontal lines.
-//	for (int32_t row = 0; row < cntLatLines; row++)
-//	{
-//		sf::VertexArray va(sf::PrimitiveType::LineStrip);
-//
-//		for (int32_t col = 0; col <= cntLonLines; col++)
-//		{
-//			int ndx = row * (cntLonLines + 1) + col;
-//			auto [x, y] = pgrad->getPoint(ndx);
-//			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
-//		}
-//		pva->push_back(va);
-//	}
-//	// build vertical lines  
-//	for (int32_t col = 0; col < cntLonLines + 1; col++)
-//	{
-//		sf::VertexArray va(sf::PrimitiveType::LineStrip);
-//
-//		for (int32_t row = 0; row < cntLatLines; row++)
-//		{
-//			uint32_t ndx = col + row * (cntLonLines + 1);
-//			auto [x, y] = pgrad->getPoint(ndx);
-//			va.append(sf::Vertex{ {static_cast<float_t>(y), static_cast<float_t>(x)}, lineColor });
-//		}
-//
-//		pva->push_back(va);
-//	}
-//}
+std::pair<std::string, std::optional<int32_t>> parseCmdOption(std::string optarg)
+{
+	size_t nLoc = -1;
+	std::pair<std::string, std::optional<int>> ret = { optarg, std::nullopt };
+
+
+	if (std::string::npos == (nLoc = optarg.find(':')))
+	{
+		ret.first = optarg;
+	}
+	else
+	{
+		std::string opt = optarg.substr(0, nLoc);
+		std::string arg = optarg.substr(nLoc + 1);
+
+		ret.first = opt;
+		ret.second = std::optional<int>(atoi(arg.c_str()));
+
+	}
+
+	return ret;
+
+}
+
+
+
+
 
 
 /**********************************************************************************************************************
@@ -639,6 +621,8 @@ void showHelp(const char* name)
 	std::cout << "P             sets the projection for the 2D map.  Currently accepts one of:    " << std::endl;
 	std::cout << "                  \"equalEath\", \"mollweide\"                                  " << std::endl;
 	std::cout << "s <num>       use number as the PRNG engine seed, if not given use a random seed" << std::endl;
+	std::cout << "t <name>      use name as the tessellation method, currently supported methods  " << std::endl;
+	std::cout << "                  \"rectangular\" (\"rect\"), icosahederal (\"icos\")           " << std::endl;
 	std::cout << "v             displays program version, and then exits                          " << std::endl;
 	std::cout << "h             displays a short usage screen (this screen) and then exits        " << std::endl;
 }
