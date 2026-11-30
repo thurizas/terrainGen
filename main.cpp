@@ -209,13 +209,12 @@ int main(int argc, char** argv)
 			return EXIT_FAILURE;
 	}
 
-	// TODO : modify so window title shows correct projection type
+	
 	std::string winTitle = "Spherical Tectonics (" + pproj->getName() + ")";
 	sf::RenderWindow window(sf::VideoMode({winWidth, winHeight}), winTitle);
 	window.setFramerateLimit(60);
 
 	// (1) create and initialize tectonic plates
-	//tectonics         tecPlates(cntPlates, gridW, gridH, &gen);
 	tectonics           tecPlates(cntPlates, ptess, &gen);
 
 	// (2) set up plate boundary data structure
@@ -258,6 +257,9 @@ int main(int argc, char** argv)
 		plateBorders.clear();                                                      // clear borders from last time step
 		cratonBorders.clear();
 		coastlines.clear();
+		elevationFaces.clear();
+
+		bool doExportThisFrame = exportDxf || (periodicExportDxf && (tecPlates.getElapsedTime() >= lastExport + exportInterval));
 
 		sf::Color borderColor(255, 255, 255, 180);                                 // semi-transparent white lines
 		sf::Color cratonOutlineColor(255, 220, 90, 220);                           // gold/amber outline for craton
@@ -359,49 +361,26 @@ int main(int argc, char** argv)
 					vertexArray.append(sf::Vertex{ screenPts[0], cellColor});
 					vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
 					vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
-				}
-			}
+
+					if (doExportThisFrame && c.plateId != 0xFF)
+					{
+						int aci = 5;
+						if (c.elevation >= 0.60f)      aci = 7;
+						else if (c.elevation >= 0.25f) aci = 2;
+						else if (c.elevation >= 0.0f)  aci = 3;
+
+						elevationFaces.push_back({
+							screenPts[0],
+							screenPts[k],
+							screenPts[k + 1],
+							screenPts[k + 1], // Duplicate 4th vertex for triangular 3DFACE in R12 DXF
+							c.elevation,"ELEVATION_MESH",aci});
+					}  // end if
+				} // end for
+			} // end for
 
 			// Draw shared cell borders (plate boundaries, cratons, coastlines)
 			ptess->getCellUniqueEdges(ndx, uniqueEdges);
-			//const float_t maxEdgeScreenDistSq = static_cast<float_t>(window.getSize().x * window.getSize().x) * 0.01f;
-
-			//for (const auto& edge : uniqueEdges)
-			//{
-			//	cell nCell = tecPlates.getCell(edge.neighborIdx);
-			//	bool diffPlate = (c.plateId != nCell.plateId);
-			//	bool diffCraton = (c.isCraton != nCell.isCraton);
-			//	bool diffCoast = ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f));
-
-			//	if (!diffPlate && !diffCraton && !diffCoast)
-			//		continue;
-
-			//	auto e0d = pproj->convert(edge.v0.first, edge.v0.second, faceHint);
-			//	auto e1d = pproj->convert(edge.v1.first, edge.v1.second, faceHint);
-			//	sf::Vector2f e0{ static_cast<float_t>(e0d.first), static_cast<float_t>(e0d.second) };
-			//	sf::Vector2f e1{ static_cast<float_t>(e1d.first), static_cast<float_t>(e1d.second) };
-
-			//	// Skip border segments whose endpoints landed on disconnected gores of the net
-			//	float_t dx = e1.x - e0.x;
-			//	float_t dy = e1.y - e0.y;
-			//	if ((dx * dx + dy * dy) > maxEdgeScreenDistSq)
-			//		continue;
-
-			//	if (diffPlate)
-			//	{
-			//		plateBorders.append(sf::Vertex{ e0, borderColor });
-			//		plateBorders.append(sf::Vertex{ e1, borderColor });
-			//	}
-			//	if (diffCraton)
-			//	{
-			//		cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
-			//		cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
-			//	}
-			//	if (diffCoast)
-			//	{
-			//		coastlines.push_back({ e0, e1, "COASTLINES", 4 });
-			//	}
-			//}
 			for (const auto& edge : uniqueEdges)
 			{
 				cell nCell = tecPlates.getCell(edge.neighborIdx);
@@ -445,18 +424,25 @@ int main(int argc, char** argv)
 		timeText.setPosition({ padding - bounds.position.x,
 			static_cast<float_t>(window.getSize().y) - bounds.size.y - bounds.position.y - padding });
 
-		if (exportDxf || (periodicExportDxf && (tecPlates.getElapsedTime() >= lastExport + exportInterval)))
+		if (doExportThisFrame)
 		{
+			// Include icosahedral net outline lines (if present) on the GRATICULE layer
+			sf::VertexArray netLines = pproj->getGradiculeLine();
+			for (std::size_t i = 0; i + 1 < netLines.getVertexCount(); i += 2)
+			{
+				coastlines.push_back({ netLines[i].position, netLines[i + 1].position, "GRATICULE", 8 });
+			}
+
 			std::string fileName = "tectonics_" + std::to_string(static_cast<int>(tecPlates.getElapsedTime())) + "Ma.dxf";
 			float_t curHeight = static_cast<float_t>(window.getSize().y);
-			dxfExporter  exporter(fileName, curHeight);
-			// TODO need to convert sf::VextexArray (pproj->getGradiculeLine) into std::vector<VertexArray>
-			if (exporter.exportMap(plateBorders, cratonBorders, coastlines, {}, elevationFaces))
+			dxfExporter exporter(fileName, curHeight);
+			if (exporter.exportMap(plateBorders, cratonBorders, coastlines, pproj->getGradicule(), elevationFaces))
 			{
 				CLogger::getInstance()->outMsg(0, CLogger::level::SUCCESS, "[+] Exported DXF File %s", fileName.c_str());
 			}
 			if (exportDxf) exportDxf = false;
 			if (tecPlates.getElapsedTime() >= lastExport + exportInterval) lastExport += exportInterval;
+
 		}
 
 

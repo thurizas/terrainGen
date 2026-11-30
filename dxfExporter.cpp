@@ -21,6 +21,8 @@ bool dxfExporter::exportMap(
   if (!out.is_open())
     return false;
 
+  out << std::fixed << std::setprecision(4);
+
   // 1. HEADER SECTION
   out << "0\nSECTION\n2\nHEADER\n";
   out << "9\n$ACADVER\n1\nAC1009\n"; // R12 ASCII DXF (universally supported by CAD & GIS)
