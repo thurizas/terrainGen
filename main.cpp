@@ -6,6 +6,7 @@
 #include <optional>
 #include <cmath>
 #include <cctype>
+#include <cstring>
 
 #include "constants.h"
 #include "console.h"

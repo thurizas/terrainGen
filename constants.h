@@ -2,6 +2,7 @@
 #define _constants_h_
 
 #include <cstdint>
+#include <cfloat>
 #include <SFML/Graphics.hpp>
 
 static const uint8_t MAJOR = 0;

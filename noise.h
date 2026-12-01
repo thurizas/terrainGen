@@ -8,6 +8,7 @@ Vivo, Patricio Gonzalez and Jen Lowe. _The_Book_of_Shaders_. available at https:
 #ifndef _noise_h_
 #define _noise_h_
 
+#include <cstdint>
 #include <SFML/System/Vector3.hpp>
 
 class noise
