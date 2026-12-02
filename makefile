@@ -3,10 +3,11 @@ CCFLAGS=--std=c++20 -pedantic -Wall
 CCINCS=-I/opt/libs/SFML/sfml-3.1.0/include
 
 LK=g++
-LKFLAGS=-Wl,-rpath=/opt/libs/SFML/sfml=3.1.0/
+LKFLAGS=-Wl,-rpath=/opt/libs/SFML/sfml-3.1.0/lib
 LIBS=-L/opt/libs/SFML/sfml-3.1.0/lib -lsfml-graphics -lsfml-system -lsfml-window
 
-OBJS=
+OBJS= console.o dxfExporter.o equalEarthProj.o grid.o icosaTess.o icosahedralProj.o logger.o \
+      main.o noise.o rectTess.o tectonics.o utility.o Mollweide.o
 
 PROJ=terrainSim
 
@@ -56,25 +57,3 @@ utility.o : utility.cpp utility.h
 
 clean:
 	rm -f *.*~ *.o $(PROJ)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

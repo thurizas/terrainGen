@@ -14,7 +14,7 @@ class projection
 {
 public:
   //projection(int32_t xs, int32_t ys, std::string s) : m_xdivs(xs), m_ydivs(ys), m_name(s), m_gradicule(gradicule(xs,ys)) { }
-  projection(int32_t xs, int32_t ys, std::string s) : m_xdivs(xs), m_ydivs(ys), m_name(s), m_grid(Grid(xs, ys)) {}
+  projection(int32_t xs, int32_t ys, std::string s) : m_grid(Grid(xs, ys)), m_xdivs(xs), m_ydivs(ys),  m_name(s) {}
   virtual ~projection() { }
 
   virtual void setWindowSize(double_t, double_t) = 0;

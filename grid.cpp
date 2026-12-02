@@ -10,7 +10,7 @@ Grid::Grid(int32_t slices, int32_t segments) : m_slices(slices), m_segments(segm
 Grid::~Grid()
 {  }
 
-std::pair<double_t, double_t> Grid::getPt(int32_t ndx)
+std::pair<double_t, double_t> Grid::getPt(size_t ndx)
 {
   std::pair<double_t, double_t> ret = {};
 

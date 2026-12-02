@@ -34,7 +34,7 @@ public:
   int32_t   getYDivs() { return m_segments; }
 
   size_t gridSize() { return m_pts.size(); }
-  std::pair<double_t, double_t> getPt(int32_t ndx);
+  std::pair<double_t, double_t> getPt(size_t ndx);
 
   std::vector<std::pair<double_t, double_t>>& getPts() { return m_pts; }
 

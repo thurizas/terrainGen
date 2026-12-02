@@ -68,7 +68,7 @@ std::pair<double_t, double_t> MollweideProj::convert(double_t lat, double_t lon)
    
     double_t cx = m_winWidth / 2.0f;
     double_t cy = m_winHeigth / 2.0f;
-    double_t renderScale = m_winWidth / 5.8; // 5.4f;
+    //double_t renderScale = m_winWidth / 5.8; // 5.4f;
 
       //return sf::Vector2f(cx + x_proj * renderScale, cy - y_proj * renderScale);
      return std::pair<double_t, double_t>(cx + x ,cy - y);

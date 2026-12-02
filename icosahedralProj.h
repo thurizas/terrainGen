@@ -17,7 +17,7 @@ using Vector2d = sf::Vector2<double_t>;
 using Vector3d = sf::Vector3<double_t>;
 
 class icosahedralProj : public projection
-{;
+{
 public:
   icosahedralProj(double_t, double_t, int32_t, int32_t);
   ~icosahedralProj();

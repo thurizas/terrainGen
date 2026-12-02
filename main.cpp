@@ -192,6 +192,7 @@ int main(int argc, char** argv)
 		case projType::EQUALEARTH: pproj = new equalEarthProj(winWidth, winHeight, gradSlices, gradSegments); break;
 		case projType::MOLLWEIDE: pproj = new MollweideProj(winWidth, winHeight, gradSlices, gradSegments/*, 170*/); break;  // TODO : 170 determinded emperically so both projections are ~same size, need a better way
 		case projType::ICOSAHEDRON: pproj = new icosahedralProj(winWidth, winHeight, gradSlices, gradSegments); break;
+		case projType::UNDEFINED: std::cerr << "unknown projection type" << "\n"; exit(EXIT_FAILURE);
 	} 
 
 	// setup tessellation of a sphere to use...

@@ -79,14 +79,15 @@ public:
 
 private:
 	uint8_t                  m_nbrPlates;
+	tessellation*            m_pTess;
+	std::mt19937*            m_pGen;
 	std::vector<plate>       m_plates;            // vector of plate structures
 	std::vector<int>         m_seeds;             // vector of seed location for Voronoi flood fill
 	std::vector<struct cell> m_grid;              // cells on sphere at t
 	std::vector<struct cell> m_initialGrid;       // cells on sphere at t = 0
 	int32_t                  m_gridW;
 	int32_t                  m_gridH;
-	std::mt19937*            m_pGen;
-	tessellation*            m_pTess;
+
 	float_t                  m_elapsedTime = 0.0f; // in million years
 	float_t                  m_dt = 0.5f;          // 1.0 million years per step
 
