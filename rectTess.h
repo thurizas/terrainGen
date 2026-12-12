@@ -17,8 +17,8 @@ public:
   void initCells(std::vector<cell>& grid) const override;
   int32_t vecToCellIndex(const sf::Vector3f& v) const override;
   float_t sampleElevation(const std::vector<cell>& grid, const sf::Vector3f& v) const override;
-  std::vector<int32_t> getNeighbors(int32_t cellIdx) const override;
-
+  //std::vector<int32_t> getNeighbors(int32_t cellIdx) const override;
+  std::span<const int32_t> getNeighbors(int32_t cellIdx) const override;
 
   virtual void getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const;
   virtual void getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdges) const; 
@@ -28,6 +28,13 @@ public:
 private:
   int32_t m_gridW;
   int32_t m_gridH;
+
+  struct NeighborList {
+    std::array<int32_t, 4> ids;
+    uint8_t                cnt = 0;
+  };
+  std::vector<NeighborList>  m_neighbors;
+
 
   std::pair<float_t, float_t> cellOriginLatLon(int32_t cellIdx) const;
 

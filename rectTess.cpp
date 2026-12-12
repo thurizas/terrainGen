@@ -3,22 +3,45 @@
 #include <cmath>
 #include <algorithm>
 
-rectTess::rectTess(int32_t gridW, int32_t gridH)
-  : m_gridW(gridW), m_gridH(gridH)
+rectTess::rectTess(int32_t gridW, int32_t gridH) : m_gridW(gridW), m_gridH(gridH)
 {
+  m_neighbors.resize(m_gridW * m_gridH);
+  for (int32_t y = 0; y < m_gridH; ++y)
+  {
+    for (int32_t x = 0; x < m_gridW; ++x)
+    {
+      int32_t idx = y * m_gridW + x;
+      auto& nl = m_neighbors[idx];
+      int32_t leftX = (x - 1 + m_gridW) % m_gridW;
+      int32_t rightX = (x + 1) % m_gridW;
+
+      nl.ids[nl.cnt++] = y * m_gridW + leftX;
+      nl.ids[nl.cnt++] = y * m_gridW + rightX;
+      if (y > 0) nl.ids[nl.cnt++] = (y - 1) * m_gridW + x;
+      if (y + 1 < m_gridH) nl.ids[nl.cnt++] = (y + 1) * m_gridW + x;
+    }
+  }
 }
 
 void rectTess::initCells(std::vector<cell>& grid) const
 {
-  grid.resize(m_gridW * m_gridH);
-
   grid.resize(m_gridW * m_gridH);
   for (int32_t idx = 0; idx < m_gridW * m_gridH; ++idx)
   {
     auto [lat, lon] = cellOriginLatLon(idx);
     grid[idx].lat = lat;
     grid[idx].lon = lon;
+    float_t cosLat = std::cos(lat);
+    grid[idx].pos = { cosLat * std::cos(lon), cosLat * std::sin(lon), std::sin(lat) };
   }
+}
+
+std::span<const int32_t> rectTess::getNeighbors(int32_t cellIdx) const
+{
+  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_neighbors.size()))
+    return {};
+  const auto& nl = m_neighbors[cellIdx];
+  return std::span<const int32_t>(nl.ids.data(), nl.cnt);
 }
 
 int32_t rectTess::vecToCellIndex(const sf::Vector3f& v) const
@@ -66,23 +89,23 @@ float_t rectTess::sampleElevation(const std::vector<cell>& grid, const sf::Vecto
   return top * (1.0f - ty) + bot * ty;
 }
 
-std::vector<int32_t> rectTess::getNeighbors(int32_t cellIdx) const
-{
-  int32_t x = cellIdx % m_gridW;
-  int32_t y = cellIdx / m_gridW;
-
-  int32_t leftX = (x - 1 + m_gridW) % m_gridW;
-  int32_t rightX = (x + 1) % m_gridW;
-
-  std::vector<int32_t> neighbors;
-  neighbors.reserve(4);
-  neighbors.push_back(y * m_gridW + leftX);
-  neighbors.push_back(y * m_gridW + rightX);
-  if (y > 0) neighbors.push_back((y - 1) * m_gridW + x);
-  if (y + 1 < m_gridH) neighbors.push_back((y + 1) * m_gridW + x);
-
-  return neighbors;
-}
+//std::vector<int32_t> rectTess::getNeighbors(int32_t cellIdx) const
+//{
+//  int32_t x = cellIdx % m_gridW;
+//  int32_t y = cellIdx / m_gridW;
+//
+//  int32_t leftX = (x - 1 + m_gridW) % m_gridW;
+//  int32_t rightX = (x + 1) % m_gridW;
+//
+//  std::vector<int32_t> neighbors;
+//  neighbors.reserve(4);
+//  neighbors.push_back(y * m_gridW + leftX);
+//  neighbors.push_back(y * m_gridW + rightX);
+//  if (y > 0) neighbors.push_back((y - 1) * m_gridW + x);
+//  if (y + 1 < m_gridH) neighbors.push_back((y + 1) * m_gridW + x);
+//
+//  return neighbors;
+//}
 
 void rectTess::getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const
 {

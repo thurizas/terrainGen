@@ -39,6 +39,9 @@ void MollweideProj::setWindowSize(double_t newWidth, double_t newHeight)
 {
   m_winWidth = newWidth;
   m_winHeigth = newHeight;
+
+  if (m_vecVA.size() > 0) m_vecVA.clear();
+  buildGradicule();
 }
 
 

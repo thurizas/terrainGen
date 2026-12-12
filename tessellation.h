@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <string>
+#include <span>
 #include <SFML/System/Vector2.hpp>
 #include <SFML/System/Vector3.hpp>
 #include "common.h"
@@ -28,12 +29,15 @@ public:
   virtual void initCells(std::vector<cell>& grid) const = 0;               
   virtual int32_t vecToCellIndex(const sf::Vector3f& v) const = 0;
   virtual float_t sampleElevation(const std::vector<cell>& grid, const sf::Vector3f& v) const = 0;
-  virtual std::vector<int32_t> getNeighbors(int32_t cellIdx) const = 0;
+  //virtual std::vector<int32_t> getNeighbors(int32_t cellIdx) const = 0;
+  virtual std::span<const int32_t> getNeighbors(int32_t cellIdx) const = 0;
 
   virtual void getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const = 0;   // NEW
   virtual void getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdges) const = 0; // NEW
 
   virtual int32_t getCellFaceHint(int32_t cellIdx) const { return -1; }
+
+  
 };
 
 #endif

@@ -73,10 +73,7 @@ void tectonics::initTectonics()
     int seedIdx = distGrid(*m_pGen);
     m_seeds.push_back(seedIdx);
 
-    float_t seedLat = m_grid[seedIdx].lat;
-    float_t seedLon = m_grid[seedIdx].lon;
-    float_t cosLat = std::cos(seedLat);
-    sf::Vector3f seedVec(cosLat * std::cos(seedLon), cosLat * std::sin(seedLon), std::sin(seedLat));
+    sf::Vector3f seedVec = m_grid[seedIdx].pos;
     newPlate.seedCenter(seedVec);
 
     bool giveCraton = (ndx < (m_nbrPlates / 2)) || (dist01(*m_pGen) < 0.25f);
@@ -118,12 +115,7 @@ void tectonics::initPlates()
     cell& c = m_grid[ndx];
     c.isCraton = false;
 
-    float_t cosLat = std::cos(c.lat);
-    sf::Vector3f pos(
-      cosLat * std::cos(c.lon),
-      cosLat * std::sin(c.lon),
-      std::sin(c.lat)
-    );
+    sf::Vector3f& pos = c.pos;
 
     sf::Vector3f warpedPos(
       pos.x + 0.15f * n.fbm3D(pos * 1.5f, worldSeed + 11u),
@@ -206,52 +198,59 @@ void tectonics::initPlates()
  *********************************************************************************************************************/
 void tectonics::updateState(float_t dt)
 {
-  int32_t totalCells = m_pTess->getCellCount();
-
-  for (auto& plate : m_plates)
+  const int32_t totalCells = m_pTess->getCellCount();
+  const size_t numPlates = m_plates.size();
+  
+  // 1. Advance plate angles & cache incremental step angles
+  std::vector<float_t> stepAngles(numPlates);
+  for (size_t i = 0; i < numPlates; ++i)
   {
-    float omega = (plate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
-    plate.addAngle(omega * dt);
+    float_t omega = (m_plates[i].rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
+    stepAngles[i] = omega * dt;
+    m_plates[i].addAngle(stepAngles[i]);
   }
-
+  
   std::vector<cell> nextGrid = m_grid;
-  std::vector<int> riftQueue;
-  riftQueue.reserve(totalCells / 16);
-
-  std::vector<int> subductedInitIndices;
+  std::vector<int32_t> riftQueue;
+  std::vector<int32_t> subductedInitIndices;
+  
   constexpr int MAX_PLATES = 32;
   int contOverlap[MAX_PLATES][MAX_PLATES] = {};
-
+  
+  // 2. Parallel Inverse Advection Pass
+#pragma omp parallel
+  {
+    std::vector<int32_t> localRift;
+    std::vector<int32_t> localSubducted;
+    int localOverlap[MAX_PLATES][MAX_PLATES] = {};
+  
+#pragma omp for schedule(static)
   for (int32_t ndx = 0; ndx < totalCells; ndx++)
   {
-    float cosLat = std::cos(m_grid[ndx].lat);
-    sf::Vector3f pos(
-      cosLat * std::cos(m_grid[ndx].lon),
-      cosLat * std::sin(m_grid[ndx].lon),
-      std::sin(m_grid[ndx].lat));
-
+    const sf::Vector3f& pos = m_grid[ndx].pos;
+  
     uint8_t resolvedPlateId = 0xFF;
-    int resolvedInitIdx = -1;
+    int32_t resolvedInitIdx = -1;
     crustType resolvedCrust = crustType::OCEANIC;
-    float bestBuoyancy = -1e9f;
+    float_t bestBuoyancy = -1e9f;
     int overlapCount = 0;
-
-    struct Hit { uint8_t id; int initIdx; crustType crust; };
+  
+    struct Hit { uint8_t id; int32_t initIdx; crustType crust; };
     Hit hits[16];
     int hitCount = 0;
-
-    for (uint8_t id = 0; id < m_plates.size(); id++)
+  
+    for (uint8_t id = 0; id < numPlates; id++)
     {
       sf::Vector3f originPos = rotateVector(pos, m_plates[id].rotAxis(), -m_plates[id].totalAngle());
-      int initIdx = m_pTess->vecToCellIndex(originPos);
-
+      int32_t initIdx = m_pTess->vecToCellIndex(originPos);
+  
       if (m_initialGrid[initIdx].plateId == id)
       {
         overlapCount++;
         if (hitCount < 16)
           hits[hitCount++] = { id, initIdx, m_initialGrid[initIdx].crust };
-
-        float score = getBuoyancyScore(m_initialGrid[initIdx]);
+  
+        float_t score = getBuoyancyScore(m_initialGrid[initIdx]);
         if (score > bestBuoyancy)
         {
           bestBuoyancy = score;
@@ -261,7 +260,7 @@ void tectonics::updateState(float_t dt)
         }
       }
     }
-
+  
     if (overlapCount > 1)
     {
       for (int i = 0; i < hitCount; i++)
@@ -270,115 +269,129 @@ void tectonics::updateState(float_t dt)
         {
           uint8_t a = hits[i].id;
           uint8_t b = hits[j].id;
-
-          if (a < MAX_PLATES && b < MAX_PLATES)
+  
+          // Only count continental-continental collisions for suturing
+          if (a < MAX_PLATES && b < MAX_PLATES &&
+            hits[i].crust == crustType::CONTINENTAL &&
+            hits[j].crust == crustType::CONTINENTAL)
           {
-            contOverlap[a][b]++;
-            contOverlap[b][a]++;
+            localOverlap[a][b]++;
+            localOverlap[b][a]++;
           }
-          if (hits[i].id != resolvedPlateId && hits[i].crust == crustType::OCEANIC)
-            subductedInitIndices.push_back(hits[i].initIdx);
         }
+        if (hits[i].id != resolvedPlateId && hits[i].crust == crustType::OCEANIC)
+          localSubducted.push_back(hits[i].initIdx);
       }
     }
-
+  
     if (resolvedPlateId == 0xFF)
     {
       nextGrid[ndx].plateId = 0xFF;
       nextGrid[ndx].isCraton = false;
       nextGrid[ndx].elevation = -0.45f;
-      riftQueue.push_back(ndx);
+      localRift.push_back(ndx);
       continue;
     }
-
+  
     nextGrid[ndx].plateId = resolvedPlateId;
     nextGrid[ndx].crust = resolvedCrust;
     nextGrid[ndx].isCraton = m_initialGrid[resolvedInitIdx].isCraton;
     nextGrid[ndx].age = m_initialGrid[resolvedInitIdx].age + m_elapsedTime + dt;
-
-    plate& activePlate = m_plates[resolvedPlateId];
-    float omega = (activePlate.rotSpeed() * CMPERYR2KMPERMYR) / EARTH_RADIUS;
-    sf::Vector3f prevPos = rotateVector(pos, activePlate.rotAxis(), -(omega * dt));
-    float advectedElev = m_pTess->sampleElevation(m_grid, prevPos);
-
+  
+    const plate& activePlate = m_plates[resolvedPlateId];
+    sf::Vector3f prevPos = rotateVector(pos, const_cast<plate&>(activePlate).rotAxis(), -stepAngles[resolvedPlateId]);
+    float_t advectedElev = m_pTess->sampleElevation(m_grid, prevPos);
+  
     if (overlapCount > 1)
     {
-      float upliftRate = (resolvedCrust == crustType::CONTINENTAL) ? 0.020f : 0.012f;
+      float_t upliftRate = (resolvedCrust == crustType::CONTINENTAL) ? 0.020f : 0.012f;
       nextGrid[ndx].elevation = std::min(1.0f, advectedElev + upliftRate * dt);
     }
     else if (resolvedCrust == crustType::OCEANIC)
     {
-      float targetDepth = std::max(-0.45f, -0.15f - (nextGrid[ndx].age * 0.003f));
+      float_t targetDepth = std::max(-0.45f, -0.15f - (nextGrid[ndx].age * 0.003f));
       nextGrid[ndx].elevation = advectedElev + (targetDepth - advectedElev) * std::min(1.0f, 0.05f * dt);
     }
     else
     {
-      float decay = nextGrid[ndx].isCraton ? 0.0002f : 0.002f;
-      float floorElev = nextGrid[ndx].isCraton ? 0.12f : 0.0f;
+      float_t decay = nextGrid[ndx].isCraton ? 0.0002f : 0.002f;
+      float_t floorElev = nextGrid[ndx].isCraton ? 0.12f : 0.0f;
       nextGrid[ndx].elevation = std::max(floorElev, advectedElev * (1.0f - decay * dt));
     }
   }
 
-  for (int idx : subductedInitIndices)
-    m_initialGrid[idx].plateId = 0xFF;
-
-  // Multi-pass BFS rift accretion using tessellation neighbors
-  size_t head = 0;
-  while (head < riftQueue.size())
-  {
-    int ndx = riftQueue[head++];
-    std::vector<int32_t> neighbors = m_pTess->getNeighbors(ndx);
-
-    uint8_t inheritedPlate = 0xFF;
-    for (int32_t nIdx : neighbors)
-    {
-      if (nIdx >= 0 && nextGrid[nIdx].plateId != 0xFF)
+      // Merge thread-local results
+#pragma omp critical
       {
-        inheritedPlate = nextGrid[nIdx].plateId;
-        break;
+        riftQueue.insert(riftQueue.end(), localRift.begin(), localRift.end());
+        subductedInitIndices.insert(subductedInitIndices.end(), localSubducted.begin(), localSubducted.end());
+        for (size_t a = 0; a < numPlates && a < MAX_PLATES; ++a)
+          for (size_t b = a + 1; b < numPlates && b < MAX_PLATES; ++b)
+            contOverlap[a][b] += localOverlap[a][b];
       }
     }
 
-    if (inheritedPlate != 0xFF)
+    for (int32_t idx : subductedInitIndices)
+      m_initialGrid[idx].plateId = 0xFF;
+
+    // 3. Zero-allocation BFS Rift Accretion
+    size_t head = 0;
+    while (head < riftQueue.size())
     {
-      nextGrid[ndx].plateId = inheritedPlate;
-      nextGrid[ndx].crust = crustType::OCEANIC;
-      nextGrid[ndx].isCraton = false;
-      nextGrid[ndx].elevation = -0.15f;
-      nextGrid[ndx].age = 0.0f;
+      int32_t ndx = riftQueue[head++];
+      auto neighbors = m_pTess->getNeighbors(ndx);
 
-      float cosLat = std::cos(m_grid[ndx].lat);
-      sf::Vector3f pos(
-        cosLat * std::cos(m_grid[ndx].lon),
-        cosLat * std::sin(m_grid[ndx].lon),
-        std::sin(m_grid[ndx].lat));
-
-      sf::Vector3f originPos = rotateVector(pos, m_plates[inheritedPlate].rotAxis(), -m_plates[inheritedPlate].totalAngle());
-      int initIdx = m_pTess->vecToCellIndex(originPos);
-      if (m_initialGrid[initIdx].plateId == 0xFF)
+      uint8_t inheritedPlate = 0xFF;
+      for (int32_t nIdx : neighbors)
       {
-        m_initialGrid[initIdx].plateId = inheritedPlate;
-        m_initialGrid[initIdx].crust = crustType::OCEANIC;
-        m_initialGrid[initIdx].isCraton = false;
-        m_initialGrid[initIdx].elevation = -0.15f;
-        m_initialGrid[initIdx].age = -m_elapsedTime;
+        if (nIdx >= 0 && nextGrid[nIdx].plateId != 0xFF)
+        {
+          inheritedPlate = nextGrid[nIdx].plateId;
+          break;
+        }
+      }
+
+      if (inheritedPlate != 0xFF)
+      {
+        nextGrid[ndx].plateId = inheritedPlate;
+        nextGrid[ndx].crust = crustType::OCEANIC;
+        nextGrid[ndx].isCraton = false;
+        nextGrid[ndx].elevation = -0.15f;
+        nextGrid[ndx].age = 0.0f;
+
+        sf::Vector3f originPos = rotateVector(m_grid[ndx].pos, m_plates[inheritedPlate].rotAxis(), -m_plates[inheritedPlate].totalAngle());
+        int32_t initIdx = m_pTess->vecToCellIndex(originPos);
+        if (m_initialGrid[initIdx].plateId == 0xFF)
+        {
+          m_initialGrid[initIdx].plateId = inheritedPlate;
+          m_initialGrid[initIdx].crust = crustType::OCEANIC;
+          m_initialGrid[initIdx].isCraton = false;
+          m_initialGrid[initIdx].elevation = -0.15f;
+          m_initialGrid[initIdx].age = -m_elapsedTime;
+        }
+      }
+      else
+      {
+        riftQueue.push_back(ndx);
       }
     }
-    else
+
+    m_grid = std::move(nextGrid);
+
+    // 4. Suture colliding continental plates only when overlap exceeds threshold
+    const int SUTURE_THRESHOLD = std::max(10, totalCells / 250);
+    for (uint8_t a = 0; a < numPlates && a < MAX_PLATES; a++)
     {
-      riftQueue.push_back(ndx);
+      for (uint8_t b = a + 1; b < numPlates && b < MAX_PLATES; b++)
+      {
+        if (contOverlap[a][b] >= SUTURE_THRESHOLD && m_plates[b].rotSpeed() > 0.0f)
+        {
+          suturePlates(a, b);
+        }
+      }
     }
-  }
-  m_grid = std::move(nextGrid);
-  for (uint8_t a = 0; a < m_plates.size() && a < MAX_PLATES; a++)
-  {
-    for (uint8_t b = a + 1; b < m_plates.size() && b < MAX_PLATES; b++)
-    {
-      suturePlates(a, b);
-      break;
-    }
-  }
-  m_elapsedTime += dt;
+
+    m_elapsedTime += dt;
 }
 
 
@@ -406,12 +419,8 @@ void tectonics::suturePlates(uint8_t plateA, uint8_t plateB)
   {
     if (m_initialGrid[idx].plateId != absorbedId)
       continue;
-    float cosLat = std::cos(m_initialGrid[idx].lat);
-    sf::Vector3f initVec(
-      cosLat * std::cos(m_initialGrid[idx].lon),
-      cosLat * std::sin(m_initialGrid[idx].lon),
-      std::sin(m_initialGrid[idx].lat));
-    sf::Vector3f worldPos = rotateVector(initVec, absorbed.rotAxis(), absorbed.totalAngle());
+
+    sf::Vector3f worldPos = rotateVector(m_initialGrid[idx].pos, absorbed.rotAxis(), absorbed.totalAngle());
     sf::Vector3f survivorInitVec = rotateVector(worldPos, survivor.rotAxis(), -survivor.totalAngle());
     int targetIdx = m_pTess->vecToCellIndex(survivorInitVec);
     cell& src = m_initialGrid[idx];
@@ -436,7 +445,7 @@ void tectonics::suturePlates(uint8_t plateA, uint8_t plateB)
   }
   for (int idx : transferredIndices)
   {
-    std::vector<int32_t> neighbors = m_pTess->getNeighbors(idx);
+    std::span<const int32_t> neighbors = m_pTess->getNeighbors(idx);
     for (int32_t nIdx : neighbors)
     {
       if (nIdx >= 0 && m_initialGrid[nIdx].plateId == 0xFF)

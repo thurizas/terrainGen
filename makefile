@@ -1,9 +1,9 @@
 CC=g++
-CCFLAGS=--std=c++20 -pedantic -Wall
+CCFLAGS=--std=c++20 -pedantic -Wall -fopenmp
 CCINCS=-I/opt/libs/SFML/sfml-3.1.0/include
 
 LK=g++
-LKFLAGS=-Wl,-rpath=/opt/libs/SFML/sfml-3.1.0/lib
+LKFLAGS=-Wl,-rpath=/opt/libs/SFML/sfml-3.1.0/lib -fopenmp
 LIBS=-L/opt/libs/SFML/sfml-3.1.0/lib -lsfml-graphics -lsfml-system -lsfml-window
 
 OBJS= console.o dxfExporter.o equalEarthProj.o grid.o icosaTess.o icosahedralProj.o logger.o \

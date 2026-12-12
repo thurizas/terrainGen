@@ -14,6 +14,9 @@ void equalEarthProj::setWindowSize(double_t newW, double_t newH)
 {
   m_winWidth = newW;
   m_winHeight = newH;
+
+  if (m_vecVA.size() > 0) m_vecVA.clear();
+  buildGradicule();
 }
 
 std::pair<double_t, double_t> equalEarthProj::getWindowSize()

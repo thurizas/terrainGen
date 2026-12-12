@@ -21,6 +21,8 @@ void icosahedralProj::setWindowSize(double_t width, double_t height)
 {
   m_width = width;
   m_height = height;
+  
+  if (m_vecVA.size() > 0) m_vecVA.clear();
   buildGradicule();
 }
 

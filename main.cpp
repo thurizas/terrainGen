@@ -225,8 +225,6 @@ int main(int argc, char** argv)
 	std::vector<struct LineSeg> coastlines;
 	std::vector<struct Face3D> elevationFaces;
 
-	// (3) set up gradicule 
-
 	// (4) set up tectonic grid of triangles
 	int32_t totalCells = ptess->getCellCount();
 	sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
@@ -255,6 +253,7 @@ int main(int argc, char** argv)
 	bool once = true;
 	while (window.isOpen())
 	{
+		bool meshDirty = true;
 		float_t frameDt = std::min(simClock.restart().asSeconds(), MAX_FRAME_DT);
 		plateBorders.clear();                                                      // clear borders from last time step
 		cratonBorders.clear();
@@ -262,6 +261,7 @@ int main(int argc, char** argv)
 		elevationFaces.clear();
 
 		bool doExportThisFrame = exportDxf || (periodicExportDxf && (tecPlates.getElapsedTime() >= lastExport + exportInterval));
+		if (doExportThisFrame) meshDirty = true;
 
 		sf::Color borderColor(255, 255, 255, 180);                                 // semi-transparent white lines
 		sf::Color cratonOutlineColor(255, 220, 90, 220);                           // gold/amber outline for craton
@@ -272,7 +272,7 @@ int main(int argc, char** argv)
 			if (event->is<sf::Event::Closed>()) window.close();
 			if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>())
 			{
-				if (keyPressed->code == sf::Keyboard::Key::Space) { viewPlates = !viewPlates; }
+				if (keyPressed->code == sf::Keyboard::Key::Space) { viewPlates = !viewPlates; meshDirty = true; }
 				else if (keyPressed->code == sf::Keyboard::Key::G) { drawGradicule = !drawGradicule; }
 				else if (keyPressed->code == sf::Keyboard::Key::P) { isPaused = !isPaused; }
 				else if (keyPressed->code == sf::Keyboard::Key::S ||
@@ -282,7 +282,7 @@ int main(int argc, char** argv)
 					stepOnce = true;
 				}
 				else if (keyPressed->code == sf::Keyboard::Key::B) { drawPlateBorders = !drawPlateBorders; }
-				else if (keyPressed->code == sf::Keyboard::Key::E) { exportDxf = !exportDxf; }
+				else if (keyPressed->code == sf::Keyboard::Key::E) { exportDxf = !exportDxf; meshDirty = true; }
 				else if (keyPressed->code == sf::Keyboard::Key::Escape) window.close();
 				//if (keyPressed->code == sf::Keyboard::Key::R)
 				//{
@@ -296,6 +296,7 @@ int main(int argc, char** argv)
 				window.setView(sf::View(visibleArea));
 
 				pproj->setWindowSize(resized->size.x, resized->size.y);
+				meshDirty = true;
 			}
 		}
 
@@ -305,6 +306,7 @@ int main(int argc, char** argv)
 			{
 				tecPlates.updateState(tecPlates.getDeltaTime());
 				stepOnce = false;
+				meshDirty = true;
 			}
 		}
 		else
@@ -314,17 +316,24 @@ int main(int argc, char** argv)
 			{
 				tecPlates.updateState(tecPlates.getDeltaTime());
 				accumulatorSec -= FIXED_STEP_SEC;
+				meshDirty = true;
 			}
 		}
 
-		sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
+		//sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
 		std::vector<std::pair<double_t, double_t>> polyVerts;
 		std::vector<sf::Vector2f> screenPts;
 		std::vector<cellEdge> uniqueEdges;
 
 		// Inside the render loop:
-		vertexArray.clear();
-		for (int32_t ndx = 0; ndx < totalCells; ndx++)
+		if (meshDirty)
+		{
+			plateBorders.clear();
+			cratonBorders.clear();
+			coastlines.clear();
+			elevationFaces.clear();
+			vertexArray.clear();
+			for (int32_t ndx = 0; ndx < totalCells; ndx++)
 		{
 			cell c = tecPlates.getCell(ndx);
 			sf::Color cellColor = sf::Color::Transparent;
@@ -343,11 +352,39 @@ int main(int argc, char** argv)
 				}
 				else
 				{
-					if (c.elevation < -0.1f)      cellColor = sf::Color(12, 24, 82);    // Trench
-					else if (c.elevation < 0.0f)  cellColor = sf::Color(32, 80, 168);   // Ocean Shelf
-					else if (c.elevation < 0.25f) cellColor = sf::Color(55, 125, 55);   // Plains
-					else if (c.elevation < 0.60f) cellColor = sf::Color(115, 85, 55);   // Mountains
-					else                          cellColor = sf::Color(240, 240, 245); // Glaciers
+					//  c.elevation <= -0.4;          #053061 (5,48,97)      // trench
+					//  -0.4 < c.elevation <= -0.3    #2166ac (33,102,173)   // deep ocean
+					//  -0.3 < c.elevation <= -0.2    #4393c3 (67,147,195)   // ocean
+					//  -0.2 < c.elevation <= -0.1    #92c5de (146,197,222)
+					//  -0.1 < c.elevation <= 0.0     #91e5f0 (209,229,240)  // shallow ocean
+					//  0.0  < c.elevation <= 0.10    #e6f5d0 (230,245,208)  // coastal
+					//  0.10 < c.elevation <= 0.15    #b8e186 (184,225,134)  // lowlands
+					//  0.15 < c.elevation <= 0.25    #7fbc41 (127,188,65)   // planes
+					//  0.25 < c.elevation <= 0.35    #499221 (77,146,33)    // piedmont
+					//  0.35 < c.elevation <= 0.45    #276419 (39,100,25)    // hills
+					//  0.45 < c.elevation <= 0.55    #f6e8c3 (246,232,195)  // rolling hills
+					//  0.55 < c.elevation <= 0.65    #dfc27d (223,194,125)  // foot hills
+					//  0.65 < c.elevation <= 0.75    #bf812d (191,129,45)   // low mountains
+					//  0.75 < c.elevation <= 0.85    #8c510a (140,81,10)    // mountains
+					//  0.85 < c.elevation <= 0.95    #543005 (84,48,5)      // high mountains
+					//  0.95 < c.elevation            #f5f5f5 (245,245,245)  // snow covered    
+
+					if(c.elevation <= -0.4) cellColor = sf::Color(5,48,97);
+					else if(( -0.4 < c.elevation) && (c.elevation <= -0.3)) cellColor = sf::Color(33,102,173) ;
+					else if((-0.3 < c.elevation) && (c.elevation <= -0.2)) cellColor = sf::Color(67,147,195) ;
+					else if((-0.2 < c.elevation) && (c.elevation <= -0.1)) cellColor = sf::Color(146,197,222);
+					else if((-0.1 < c.elevation) && (c.elevation <= 0.0)) cellColor = sf::Color(209,229,240);
+					else if((0.0 < c.elevation) && (c.elevation <= 0.10)) cellColor = sf::Color(230,245,208);
+					else if((0.10 < c.elevation) && (c.elevation <= 0.13)) cellColor = sf::Color(184,225,134);
+					else if((0.13 < c.elevation) && (c.elevation <= 0.26)) cellColor = sf::Color(127,188,65) ;
+					else if((0.26 < c.elevation) && (c.elevation <= 0.39)) cellColor = sf::Color(77,146,33)  ;
+					else if((0.39 < c.elevation) && (c.elevation <= 0.52)) cellColor = sf::Color(39,100,25)  ;
+					else if((0.52 < c.elevation) && (c.elevation <= 0.65)) cellColor = sf::Color(246,232,195);
+					else if((0.65 < c.elevation) && (c.elevation <= 0.68)) cellColor = sf::Color(223,194,125);
+					else if((0.68 < c.elevation) && (c.elevation <= 0.75)) cellColor = sf::Color(191,129,45) ;
+					else if((0.75 < c.elevation) && (c.elevation <= 0.85)) cellColor = sf::Color(140,81,10)  ;
+					else if((0.85 < c.elevation) && (c.elevation <= 0.98)) cellColor = sf::Color(84,48,5)    ;
+					else  cellColor = sf::Color(245,245,245);
 				}
 			}
 
@@ -414,7 +451,9 @@ int main(int argc, char** argv)
 			}
 
 		}
+		}
 
+		
 		// set up status string
 		char timeBuf[64];
 		std::snprintf(timeBuf, sizeof(timeBuf), "Elapsed:%.1f Myr [%s]", tecPlates.getElapsedTime(),

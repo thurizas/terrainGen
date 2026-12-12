@@ -216,6 +216,7 @@ void icosaTess::initCells(std::vector<cell>& grid) const
   grid.resize(m_leafFaces.size());
   for (size_t i = 0; i < m_leafFaces.size(); ++i)
   {
+    grid[i].pos = m_leafFaces[i].centroid;
     auto [lat, lon] = vecToLatLon(m_leafFaces[i].centroid);
     grid[i].lat = static_cast<float_t>(lat);
     grid[i].lon = static_cast<float_t>(lon);
@@ -322,18 +323,25 @@ float_t icosaTess::sampleElevation(const std::vector<cell>& grid, const sf::Vect
   return (totalWeight > 0.0f) ? (weightedElev / totalWeight) : grid[idx].elevation;
 }
 
-std::vector<int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
-{
-  std::vector<int32_t> result;
-  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_leafFaces.size()))
-    return result;
+//std::vector<int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
+//{
+//  std::vector<int32_t> result;
+//  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_leafFaces.size()))
+//    return result;
+//
+//  result.reserve(3);
+//  for (int32_t n : m_leafFaces[cellIdx].neighbors)
+//  {
+//    if (n >= 0) result.push_back(n);
+//  }
+//  return result;
+//}
 
-  result.reserve(3);
-  for (int32_t n : m_leafFaces[cellIdx].neighbors)
-  {
-    if (n >= 0) result.push_back(n);
-  }
-  return result;
+std::span<const int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
+{
+  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_leafFaces.size()))
+    return {};
+  return m_leafFaces[cellIdx].neighbors;
 }
 
 int32_t icosaTess::getCellFaceHint(int32_t cellIdx) const

@@ -1,0 +1,48 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "runDateTime": "20261211-1855.31",
+    "seed": 3282877402,
+    "simTimeYr": 0.020000
+  },
+  "star": {
+    "spectralType": "GV2",
+    "massSolar": 0.997187,
+    "luminositySolar": 0.990188,
+    "tempK": 5789.713592,
+    "peakWavelengthNm": 500.503507,
+    "variabilityAmplitude": 0.001000,
+    "ageGyr": 6.818676,
+    "habitableZoneAU": [0.948312, 1.666374],
+    "frostlineAU": 2.686721
+  },
+  "planets": [
+    {
+      "id": 1,
+      "isGiant": false,
+      "inHabitableZone": true,
+      "hasMajorMoon": false,
+      "isTidallyLocked": false,
+      "massEarth": 2.185770,
+      "radiusKm": 8270.240778,
+      "densityCGS": 5.510000,
+      "surfaceGravityMS2": 12.739843,
+      "eqTempK": 242.367962,
+      "orbit": {
+        "semiMajorAxisAU": 1.101511,
+        "eccentricity": 0.047111,
+        "inclinationDeg": 0.000000,
+        "raanDeg": 0.000000,
+        "argPeriapsisDeg": 274.419781,
+        "periodYr": 1.157693
+      },
+      "orientation": {
+        "rotPeriodDays": 0.067325,
+        "obliquityDeg": 15.969582
+      },
+      "moons": [],
+      "hydrosphere": {
+        "waterMassEarth": 1.070390e+01,
+        "waterMassFraction": 4.897085e+00,
+        "equivalentOceanDepthKm": 74385.138955
+      },
