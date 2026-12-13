@@ -294,6 +294,7 @@ int main(int argc, char** argv)
 				}
 				else if (keyPressed->code == sf::Keyboard::Key::B) { drawPlateBorders = !drawPlateBorders; }
 				else if (keyPressed->code == sf::Keyboard::Key::E) { exportDxf = !exportDxf; meshDirty = true; }
+				else if (keyPressed->code == sf::Keyboard::Key::C) { globe.resetView(); }
 				else if (keyPressed->code == sf::Keyboard::Key::Escape) window.close();
 				//if (keyPressed->code == sf::Keyboard::Key::R)
 				//{

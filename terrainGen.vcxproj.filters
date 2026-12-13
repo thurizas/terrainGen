@@ -21,6 +21,9 @@
       <UniqueIdentifier>{639EADAA-A684-42e4-A9AD-28FC9BCB8F7C}</UniqueIdentifier>
       <Extensions>ts</Extensions>
     </Filter>
+    <Filter Include="shaders">
+      <UniqueIdentifier>{660f98d1-b651-4c6b-bf4e-05d240019512}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -133,5 +136,11 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="makefile" />
+    <None Include="shaderFiles\globe.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="shaderFiles\globe.vert">
+      <Filter>shaders</Filter>
+    </None>
   </ItemGroup>
 </Project>

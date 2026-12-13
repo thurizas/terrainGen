@@ -149,6 +149,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="makefile" />
+    <None Include="shaderFiles\globe.frag" />
+    <None Include="shaderFiles\globe.vert" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">

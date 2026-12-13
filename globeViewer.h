@@ -37,6 +37,7 @@ public:
   void initMesh(const tessellation* pTess);
   void updateVisuals(tectonics& tec, bool viewPlates, const std::vector<sf::Color>& cellColors);
   void render();
+  void resetView();
 
   void setReliefScale(float_t scale) { m_reliefScale = scale; }
 
@@ -68,6 +69,15 @@ private:
   void initGL();
   void rotateTrackball(float_t dx, float_t dy);
   static void buildPerspective(float_t fovRad, float_t aspect, float_t zNear, float_t zFar, float_t out[16]);
+
+  static std::string readShaderFile(const std::string& filePath);
+  static GLuint compileShaderFromFile(GLenum type, const std::string& filePath);
+  static bool checkProgramStatus(GLuint program, GLenum pname, const char* stageLabel);
+  static void APIENTRY glDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity,
+    GLsizei length, const GLchar* message, const void* userParam);
+
+
+
 };
 
 #endif
