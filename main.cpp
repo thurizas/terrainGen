@@ -8,6 +8,15 @@
 #include <cctype>
 #include <cstring>
 
+#ifdef __WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "XGetopt.h"
+#else
+#include <unistd.h>
+#endif
+
+#include "glad/glad.h"
 #include "constants.h"
 #include "console.h"
 #include "logger.h"
@@ -19,16 +28,11 @@
 #include "equalEarthProj.h"
 #include "Mollweide.h"
 #include "icosahedralProj.h"
+#include "globeViewer.h"
 
 #include "dxfExporter.h"
 
-#ifdef __WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include "XGetopt.h"
-#else
-#include <unistd.h>
-#endif
+
 
 #include <iostream>
 
@@ -225,11 +229,16 @@ int main(int argc, char** argv)
 	std::vector<struct LineSeg> coastlines;
 	std::vector<struct Face3D> elevationFaces;
 
-	// (4) set up tectonic grid of triangles
+	// (3) set up tectonic grid of triangles
 	int32_t totalCells = ptess->getCellCount();
 	sf::VertexArray vertexArray(sf::PrimitiveType::Triangles);
 	//vertexArray.resize(gridW * gridH * 6);
 	vertexArray.resize(totalCells * 6);
+
+	// (4) create free-floating globe window
+	globeViewer  globe(750, 750);
+	globe.initMesh(ptess);
+	std::vector<sf::Color> cachedCellColors(totalCells, sf::Color::Transparent);
 
 	// (5) set up display font
 	sf::Font hudFont;
@@ -265,6 +274,8 @@ int main(int argc, char** argv)
 
 		sf::Color borderColor(255, 255, 255, 180);                                 // semi-transparent white lines
 		sf::Color cratonOutlineColor(255, 220, 90, 220);                           // gold/amber outline for craton
+
+		globe.handleEvents();
 
 		// handle any windowing events
 		while (const auto event = window.pollEvent())
@@ -334,130 +345,116 @@ int main(int argc, char** argv)
 			elevationFaces.clear();
 			vertexArray.clear();
 			for (int32_t ndx = 0; ndx < totalCells; ndx++)
-		{
-			cell c = tecPlates.getCell(ndx);
-			sf::Color cellColor = sf::Color::Transparent;
-			
-			if (c.plateId != 0xFF)
 			{
-				if (viewPlates)
+				cell c = tecPlates.getCell(ndx);
+				sf::Color cellColor = sf::Color::Transparent;
+
+				if (c.plateId != 0xFF)
 				{
 					cellColor = tecPlates.getPlateColor(c.plateId);
-					if (c.isCraton)
+					if (viewPlates)
 					{
-						cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
-						cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
-						cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
+						if (c.isCraton)
+						{
+							cellColor.r = static_cast<uint8_t>(std::min(255, cellColor.r + 45));
+							cellColor.g = static_cast<uint8_t>(std::min(255, cellColor.g + 45));
+							cellColor.b = static_cast<uint8_t>(std::min(255, cellColor.b + 45));
+						}
 					}
-				}
-				else
-				{
-					//  c.elevation <= -0.4;          #053061 (5,48,97)      // trench
-					//  -0.4 < c.elevation <= -0.3    #2166ac (33,102,173)   // deep ocean
-					//  -0.3 < c.elevation <= -0.2    #4393c3 (67,147,195)   // ocean
-					//  -0.2 < c.elevation <= -0.1    #92c5de (146,197,222)
-					//  -0.1 < c.elevation <= 0.0     #91e5f0 (209,229,240)  // shallow ocean
-					//  0.0  < c.elevation <= 0.10    #e6f5d0 (230,245,208)  // coastal
-					//  0.10 < c.elevation <= 0.15    #b8e186 (184,225,134)  // lowlands
-					//  0.15 < c.elevation <= 0.25    #7fbc41 (127,188,65)   // planes
-					//  0.25 < c.elevation <= 0.35    #499221 (77,146,33)    // piedmont
-					//  0.35 < c.elevation <= 0.45    #276419 (39,100,25)    // hills
-					//  0.45 < c.elevation <= 0.55    #f6e8c3 (246,232,195)  // rolling hills
-					//  0.55 < c.elevation <= 0.65    #dfc27d (223,194,125)  // foot hills
-					//  0.65 < c.elevation <= 0.75    #bf812d (191,129,45)   // low mountains
-					//  0.75 < c.elevation <= 0.85    #8c510a (140,81,10)    // mountains
-					//  0.85 < c.elevation <= 0.95    #543005 (84,48,5)      // high mountains
-					//  0.95 < c.elevation            #f5f5f5 (245,245,245)  // snow covered    
-
-					if(c.elevation <= -0.4) cellColor = sf::Color(5,48,97);
-					else if(( -0.4 < c.elevation) && (c.elevation <= -0.3)) cellColor = sf::Color(33,102,173) ;
-					else if((-0.3 < c.elevation) && (c.elevation <= -0.2)) cellColor = sf::Color(67,147,195) ;
-					else if((-0.2 < c.elevation) && (c.elevation <= -0.1)) cellColor = sf::Color(146,197,222);
-					else if((-0.1 < c.elevation) && (c.elevation <= 0.0)) cellColor = sf::Color(209,229,240);
-					else if((0.0 < c.elevation) && (c.elevation <= 0.10)) cellColor = sf::Color(230,245,208);
-					else if((0.10 < c.elevation) && (c.elevation <= 0.13)) cellColor = sf::Color(184,225,134);
-					else if((0.13 < c.elevation) && (c.elevation <= 0.26)) cellColor = sf::Color(127,188,65) ;
-					else if((0.26 < c.elevation) && (c.elevation <= 0.39)) cellColor = sf::Color(77,146,33)  ;
-					else if((0.39 < c.elevation) && (c.elevation <= 0.52)) cellColor = sf::Color(39,100,25)  ;
-					else if((0.52 < c.elevation) && (c.elevation <= 0.65)) cellColor = sf::Color(246,232,195);
-					else if((0.65 < c.elevation) && (c.elevation <= 0.68)) cellColor = sf::Color(223,194,125);
-					else if((0.68 < c.elevation) && (c.elevation <= 0.75)) cellColor = sf::Color(191,129,45) ;
-					else if((0.75 < c.elevation) && (c.elevation <= 0.85)) cellColor = sf::Color(140,81,10)  ;
-					else if((0.85 < c.elevation) && (c.elevation <= 0.98)) cellColor = sf::Color(84,48,5)    ;
-					else  cellColor = sf::Color(245,245,245);
-				}
-			}
-
-			int32_t faceHint = ptess->getCellFaceHint(ndx);
-			ptess->getCellPolygon(ndx, polyVerts);
-
-			// Project (and clip if on an interrupted projection) the cell polygon
-			auto clippedPolys = pproj->projectPolygon(polyVerts, faceHint);
-			for (const auto& screenPts : clippedPolys)
-			{
-				for (size_t k = 1; k + 1 < screenPts.size(); ++k)
-				{
-					vertexArray.append(sf::Vertex{ screenPts[0], cellColor});
-					vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
-					vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
-
-					if (doExportThisFrame && c.plateId != 0xFF)
+					else
 					{
-						int aci = 5;
-						if (c.elevation >= 0.60f)      aci = 7;
-						else if (c.elevation >= 0.25f) aci = 2;
-						else if (c.elevation >= 0.0f)  aci = 3;
+						if (c.elevation <= -0.4) cellColor = sf::Color(5, 48, 97);
+						else if ((-0.4 < c.elevation) && (c.elevation <= -0.3)) cellColor = sf::Color(33, 102, 173);
+						else if ((-0.3 < c.elevation) && (c.elevation <= -0.2)) cellColor = sf::Color(67, 147, 195);
+						else if ((-0.2 < c.elevation) && (c.elevation <= -0.1)) cellColor = sf::Color(146, 197, 222);
+						else if ((-0.1 < c.elevation) && (c.elevation <= 0.0)) cellColor = sf::Color(209, 229, 240);
+						else if ((0.0 < c.elevation) && (c.elevation <= 0.10)) cellColor = sf::Color(230, 245, 208);
+						else if ((0.10 < c.elevation) && (c.elevation <= 0.13)) cellColor = sf::Color(184, 225, 134);
+						else if ((0.13 < c.elevation) && (c.elevation <= 0.26)) cellColor = sf::Color(127, 188, 65);
+						else if ((0.26 < c.elevation) && (c.elevation <= 0.39)) cellColor = sf::Color(77, 146, 33);
+						else if ((0.39 < c.elevation) && (c.elevation <= 0.52)) cellColor = sf::Color(39, 100, 25);
+						else if ((0.52 < c.elevation) && (c.elevation <= 0.65)) cellColor = sf::Color(246, 232, 195);
+						else if ((0.65 < c.elevation) && (c.elevation <= 0.68)) cellColor = sf::Color(223, 194, 125);
+						else if ((0.68 < c.elevation) && (c.elevation <= 0.75)) cellColor = sf::Color(191, 129, 45);
+						else if ((0.75 < c.elevation) && (c.elevation <= 0.85)) cellColor = sf::Color(140, 81, 10);
+						else if ((0.85 < c.elevation) && (c.elevation <= 0.98)) cellColor = sf::Color(84, 48, 5);
+						else  cellColor = sf::Color(245, 245, 245);
+					}
 
-						elevationFaces.push_back({
-							screenPts[0],
-							screenPts[k],
-							screenPts[k + 1],
-							screenPts[k + 1], // Duplicate 4th vertex for triangular 3DFACE in R12 DXF
-							c.elevation,"ELEVATION_MESH",aci});
-					}  // end if
+					cachedCellColors[ndx] = cellColor;
+				}
+
+				int32_t faceHint = ptess->getCellFaceHint(ndx);
+				ptess->getCellPolygon(ndx, polyVerts);
+
+				// Project (and clip if on an interrupted projection) the cell polygon
+				auto clippedPolys = pproj->projectPolygon(polyVerts, faceHint);
+				for (const auto& screenPts : clippedPolys)
+				{
+					for (size_t k = 1; k + 1 < screenPts.size(); ++k)
+					{
+						vertexArray.append(sf::Vertex{ screenPts[0], cellColor });
+						vertexArray.append(sf::Vertex{ screenPts[k], cellColor });
+						vertexArray.append(sf::Vertex{ screenPts[k + 1], cellColor });
+
+						if (doExportThisFrame && c.plateId != 0xFF)
+						{
+							int aci = 5;
+							if (c.elevation >= 0.60f)      aci = 7;
+							else if (c.elevation >= 0.25f) aci = 2;
+							else if (c.elevation >= 0.0f)  aci = 3;
+
+							elevationFaces.push_back({
+								screenPts[0],
+								screenPts[k],
+								screenPts[k + 1],
+								screenPts[k + 1], // Duplicate 4th vertex for triangular 3DFACE in R12 DXF
+								c.elevation,"ELEVATION_MESH",aci });
+						}  // end if
+					} // end for
 				} // end for
-			} // end for
 
-			// Draw shared cell borders (plate boundaries, cratons, coastlines)
-			ptess->getCellUniqueEdges(ndx, uniqueEdges);
-			for (const auto& edge : uniqueEdges)
-			{
-				cell nCell = tecPlates.getCell(edge.neighborIdx);
-				bool diffPlate = (c.plateId != nCell.plateId);
-				bool diffCraton = (c.isCraton != nCell.isCraton);
-				bool diffCoast = ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f));
-
-				if (!diffPlate && !diffCraton && !diffCoast)
-					continue;
-
-				auto segs = pproj->projectSegment(edge.v0, edge.v1, faceHint);
-				for (const auto& [e0, e1] : segs)
+				// Draw shared cell borders (plate boundaries, cratons, coastlines)
+				ptess->getCellUniqueEdges(ndx, uniqueEdges);
+				for (const auto& edge : uniqueEdges)
 				{
-					if (diffPlate)
+					cell nCell = tecPlates.getCell(edge.neighborIdx);
+					bool diffPlate = (c.plateId != nCell.plateId);
+					bool diffCraton = (c.isCraton != nCell.isCraton);
+					bool diffCoast = ((c.elevation >= 0.0f) != (nCell.elevation >= 0.0f));
+
+					if (!diffPlate && !diffCraton && !diffCoast)
+						continue;
+
+					auto segs = pproj->projectSegment(edge.v0, edge.v1, faceHint);
+					for (const auto& [e0, e1] : segs)
 					{
-						plateBorders.append(sf::Vertex{ e0, borderColor });
-						plateBorders.append(sf::Vertex{ e1, borderColor });
-					}
-					if (diffCraton)
-					{
-						cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
-						cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
-					}
-					if (diffCoast)
-					{
-						coastlines.push_back({ e0, e1, "COASTLINES", 4 });
+						if (diffPlate)
+						{
+							plateBorders.append(sf::Vertex{ e0, borderColor });
+							plateBorders.append(sf::Vertex{ e1, borderColor });
+						}
+						if (diffCraton)
+						{
+							cratonBorders.append(sf::Vertex{ e0, cratonOutlineColor });
+							cratonBorders.append(sf::Vertex{ e1, cratonOutlineColor });
+						}
+						if (diffCoast)
+						{
+							coastlines.push_back({ e0, e1, "COASTLINES", 4 });
+						}
 					}
 				}
 			}
 
-		}
-		}
+			globe.updateVisuals(tecPlates, viewPlates, cachedCellColors);
+			meshDirty = false;
+		}  // end of if(meshDirty) block
 
-		
 		// set up status string
 		char timeBuf[64];
 		std::snprintf(timeBuf, sizeof(timeBuf), "Elapsed:%.1f Myr [%s]", tecPlates.getElapsedTime(),
-			            (isPaused ? "PAUSED - S: step | P: resume" : "RUNNING - P: pause"));
+			(isPaused ? "PAUSED - S: step | P: resume" : "RUNNING - P: pause"));
 		timeText.setString(timeBuf);
 
 		sf::FloatRect bounds = timeText.getLocalBounds();
@@ -483,25 +480,30 @@ int main(int argc, char** argv)
 			}
 			if (exportDxf) exportDxf = false;
 			if (tecPlates.getElapsedTime() >= lastExport + exportInterval) lastExport += exportInterval;
-
 		}
 
+		// render 3D globe
+		globe.render();
 
-		window.clear(sf::Color(10, 12, 18));
-		window.draw(vertexArray);                             // Z-order is determined by order of drawing
-		if (drawPlateBorders) window.draw(cratonBorders);
-		if (drawPlateBorders) window.draw(plateBorders);
-		if (drawGradicule)
+		// draw two-dimensional stuff
+		if (window.setActive(true))
 		{
-			for (auto& va : pproj->getGradicule())
+			window.clear(sf::Color(10, 12, 18));
+			window.draw(vertexArray);                             // Z-order is determined by order of drawing
+			if (drawPlateBorders) window.draw(cratonBorders);
+			if (drawPlateBorders) window.draw(plateBorders);
+			if (drawGradicule)
 			{
-				window.draw(va);
-			}
+				for (auto& va : pproj->getGradicule())
+				{
+					window.draw(va);
+				}
 
-			window.draw(pproj->getGradiculeLine());
+				window.draw(pproj->getGradiculeLine());
+			}
+			window.draw(timeText);
+			window.display();
 		}
-		window.draw(timeText);
-		window.display();
 	}
 
 	if (ptess != nullptr) delete ptess;

@@ -16,6 +16,12 @@ struct cellEdge
   point2d   v1;                           // edge destionation (lat, lon) in radians
 };
 
+struct globeVertex
+{
+  sf::Vector3f   pos;
+  int32_t        cellIdx;
+};
+
 class tessellation
 {
 public:
@@ -36,6 +42,8 @@ public:
   virtual void getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdges) const = 0; // NEW
 
   virtual int32_t getCellFaceHint(int32_t cellIdx) const { return -1; }
+
+  virtual void buildGlobeMesh(std::vector<globeVertex>& outVerticies, std::vector<uint32_t>& outIndicies) const = 0;
 
   
 };

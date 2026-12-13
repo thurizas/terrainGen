@@ -20,13 +20,14 @@ public:
   void initCells(std::vector<cell>& grid) const override;
   int32_t vecToCellIndex(const sf::Vector3f& v) const override;
   float_t sampleElevation(const std::vector<cell>& grid, const sf::Vector3f& v) const override;
-  //std::vector<int32_t> getNeighbors(int32_t cellIdx) const override;
   std::span<const int32_t> getNeighbors(int32_t cellIdx) const override;
 
   void getCellPolygon(int32_t cellIdx,std::vector<std::pair<double_t, double_t>>& outVertices) const override;
   void getCellUniqueEdges(int32_t cellIdx,std::vector<cellEdge>& outEdges) const override;
 
   int32_t getCellFaceHint(int32_t cellIdx) const override;
+
+  void buildGlobeMesh(std::vector<globeVertex>& outVerticies, std::vector<uint32_t>& outIndicies) const override;
   
 
 private:

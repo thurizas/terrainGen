@@ -65,6 +65,12 @@
     <ClCompile Include="icosaTess.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="globeViewer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="thirdParty\glad\src\glad.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="constants.h">
@@ -116,6 +122,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="icosaTess.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="thirdParty\glad\include\glad\glad.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="globeViewer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

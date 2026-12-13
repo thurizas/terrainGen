@@ -89,23 +89,7 @@ float_t rectTess::sampleElevation(const std::vector<cell>& grid, const sf::Vecto
   return top * (1.0f - ty) + bot * ty;
 }
 
-//std::vector<int32_t> rectTess::getNeighbors(int32_t cellIdx) const
-//{
-//  int32_t x = cellIdx % m_gridW;
-//  int32_t y = cellIdx / m_gridW;
-//
-//  int32_t leftX = (x - 1 + m_gridW) % m_gridW;
-//  int32_t rightX = (x + 1) % m_gridW;
-//
-//  std::vector<int32_t> neighbors;
-//  neighbors.reserve(4);
-//  neighbors.push_back(y * m_gridW + leftX);
-//  neighbors.push_back(y * m_gridW + rightX);
-//  if (y > 0) neighbors.push_back((y - 1) * m_gridW + x);
-//  if (y + 1 < m_gridH) neighbors.push_back((y + 1) * m_gridW + x);
-//
-//  return neighbors;
-//}
+
 
 void rectTess::getCellPolygon(int32_t cellIdx, std::vector<point2d>& outVertices) const
 {
@@ -161,28 +145,32 @@ void rectTess::getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEdg
   }
 }
 
-//void rectTess::getCellRenderBounds(int32_t cellIdx, const cell& c, point2d& topLeft, point2d& topRight, point2d& botLeft, point2d& botRight, int32_t& rightNeighborIdx, int32_t& bottomNeighborIdx) const
-//{
-//  int32_t x = cellIdx % m_gridW;
-//  int32_t y = cellIdx / m_gridW;
-//
-//  float_t dLon = 2.0f * static_cast<float_t>(PI) / m_gridW;
-//  float_t dLat = static_cast<float_t>(PI) / m_gridH;
-//
-//  float_t lonLeft = c.lon;
-//  float_t lonRight = (x == m_gridW - 1) ? static_cast<float_t>(PI) : std::min(static_cast<float_t>(PI), c.lon + dLon);
-//  float_t latTop = c.lat;
-//  float_t latBot = (y == m_gridH - 1) ? (-static_cast<float_t>(PI) * 0.5f) : std::max(-static_cast<float_t>(PI) * 0.5f, c.lat - dLat);
-//
-//  topLeft = { latTop, lonLeft };
-//  topRight = { latTop, lonRight };
-//  botLeft = { latBot, lonLeft };
-//  botRight = { latBot, lonRight };
-//
-//  rightNeighborIdx = (x + 1 < m_gridW) ? (y * m_gridW + (x + 1)) : -1;
-//  bottomNeighborIdx = (y + 1 < m_gridH) ? ((y + 1) * m_gridW + x) : -1;
-//}
 
+void rectTess::buildGlobeMesh(std::vector<globeVertex>& outVertices, std::vector<uint32_t>& outIndices) const
+{
+  outVertices.clear();
+  outIndices.clear();
+  outVertices.reserve(m_gridW * m_gridH * 4);
+  outIndices.reserve(m_gridW * m_gridH * 6);
+
+  auto latLonToVec3 = [](float_t lat, float_t lon) -> sf::Vector3f {
+    float_t c = std::cos(lat);
+    return { c * std::cos(lon), c * std::sin(lon), std::sin(lat) };
+    };
+
+  std::vector<point2d> poly;
+  for (int32_t idx = 0; idx < m_gridW * m_gridH; ++idx)
+  {
+    getCellPolygon(idx, poly); // Returns [topLeft, topRight, botRight, botLeft]
+    uint32_t base = static_cast<uint32_t>(outVertices.size());
+    for (int k = 0; k < 4; ++k)
+    {
+      outVertices.push_back({ latLonToVec3(static_cast<float_t>(poly[k].first), static_cast<float_t>(poly[k].second)), idx });
+    }
+    // Two CCW triangles per quad
+    outIndices.insert(outIndices.end(), { base, base + 3, base + 2, base, base + 2, base + 1 });
+  }
+}
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // helper functions
 std::pair<float_t, float_t> rectTess::cellOriginLatLon(int32_t cellIdx) const

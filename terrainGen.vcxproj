@@ -55,12 +55,12 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
-    <IncludePath>D:\Libraries\SFML-3.1.0\include\SFML;D:\Libraries\SFML-3.1.0\include;$(IncludePath)</IncludePath>
-    <LibraryPath>D:\Libraries\SFML-3.1.0\lib;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(ProjectDir)thirdParty\glad\include;D:\Libraries\SFML-3.1.0\include\SFML;D:\Libraries\SFML-3.1.0\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)thirdParty\glad\include;D:\Libraries\SFML-3.1.0\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
-    <IncludePath>D:\Libraries\SFML-3.1.0\include\SFML;D:\Libraries\SFML-3.1.0\include;$(IncludePath)</IncludePath>
-    <LibraryPath>D:\Libraries\SFML-3.1.0\lib;$(LibraryPath)</LibraryPath>
+    <IncludePath>$(ProjectDir)thirdParty\glad\include;D:\Libraries\SFML-3.1.0\include\SFML;D:\Libraries\SFML-3.1.0\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(ProjectDir)thirdParty\glad\include;D:\Libraries\SFML-3.1.0\lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -69,7 +69,7 @@
       <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(CoreLibraryDependencies);sfml-graphics-d.lib;sfml-window-d.lib;sfml-system-d.lib</AdditionalDependencies>
+      <AdditionalDependencies>$(CoreLibraryDependencies);sfml-graphics-d.lib;sfml-window-d.lib;sfml-system-d.lib;opengl32.lib</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -79,7 +79,7 @@
       <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(CoreLibraryDependencies);sfml-graphics.lib</AdditionalDependencies>
+      <AdditionalDependencies>$(CoreLibraryDependencies);sfml-graphics.lib;sfml-system.lib;sfml-window.lib;opengl32.lib</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'" Label="Configuration">
@@ -112,6 +112,7 @@
     <ClCompile Include="console.cpp" />
     <ClCompile Include="dxfExporter.cpp" />
     <ClCompile Include="equalEarthProj.cpp" />
+    <ClCompile Include="globeViewer.cpp" />
     <ClCompile Include="grid.cpp" />
     <ClCompile Include="icosahedralProj.cpp" />
     <ClCompile Include="icosaTess.cpp" />
@@ -121,6 +122,7 @@
     <ClCompile Include="noise.cpp" />
     <ClCompile Include="rectTess.cpp" />
     <ClCompile Include="tectonics.cpp" />
+    <ClCompile Include="thirdParty\glad\src\glad.c" />
     <ClCompile Include="utility.cpp" />
     <ClCompile Include="XGetopt.cpp" />
   </ItemGroup>
@@ -130,6 +132,7 @@
     <ClInclude Include="constants.h" />
     <ClInclude Include="dxfExporter.h" />
     <ClInclude Include="equalEarthProj.h" />
+    <ClInclude Include="globeViewer.h" />
     <ClInclude Include="grid.h" />
     <ClInclude Include="icosahedralProj.h" />
     <ClInclude Include="icosaTess.h" />
@@ -140,6 +143,7 @@
     <ClInclude Include="rectTess.h" />
     <ClInclude Include="tectonics.h" />
     <ClInclude Include="tessellation.h" />
+    <ClInclude Include="thirdParty\glad\include\glad\glad.h" />
     <ClInclude Include="utility.h" />
     <ClInclude Include="XGetopt.h" />
   </ItemGroup>

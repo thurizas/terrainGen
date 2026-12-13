@@ -323,19 +323,7 @@ float_t icosaTess::sampleElevation(const std::vector<cell>& grid, const sf::Vect
   return (totalWeight > 0.0f) ? (weightedElev / totalWeight) : grid[idx].elevation;
 }
 
-//std::vector<int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
-//{
-//  std::vector<int32_t> result;
-//  if (cellIdx < 0 || cellIdx >= static_cast<int32_t>(m_leafFaces.size()))
-//    return result;
-//
-//  result.reserve(3);
-//  for (int32_t n : m_leafFaces[cellIdx].neighbors)
-//  {
-//    if (n >= 0) result.push_back(n);
-//  }
-//  return result;
-//}
+
 
 std::span<const int32_t> icosaTess::getNeighbors(int32_t cellIdx) const
 {
@@ -373,6 +361,24 @@ void icosaTess::getCellUniqueEdges(int32_t cellIdx, std::vector<cellEdge>& outEd
     if (nIdx > cellIdx) // Emit each shared edge once
     {
       outEdges.push_back({ nIdx, leaf.latLonVerts[e], leaf.latLonVerts[(e + 1) % 3] });
+    }
+  }
+}
+
+void icosaTess::buildGlobeMesh(std::vector<globeVertex>& outVertices, std::vector<uint32_t>& outIndices) const
+{
+  outVertices.clear();
+  outIndices.clear();
+  outVertices.reserve(m_leafFaces.size() * 3);
+  outIndices.reserve(m_leafFaces.size() * 3);
+
+  for (int32_t f = 0; f < static_cast<int32_t>(m_leafFaces.size()); ++f)
+  {
+    uint32_t base = static_cast<uint32_t>(outVertices.size());
+    for (int k = 0; k < 3; ++k)
+    {
+      outVertices.push_back({ m_vertices[m_leafFaces[f].v[k]], f });
+      outIndices.push_back(base + k);
     }
   }
 }

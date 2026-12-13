@@ -1,13 +1,13 @@
 CC=g++
 CCFLAGS=--std=c++20 -pedantic -Wall -fopenmp
-CCINCS=-I/opt/libs/SFML/sfml-3.1.0/include
+CCINCS=-I/opt/libs/SFML/sfml-3.1.0/include -I./thirdParty/glad/include/glad
 
 LK=g++
 LKFLAGS=-Wl,-rpath=/opt/libs/SFML/sfml-3.1.0/lib -fopenmp
-LIBS=-L/opt/libs/SFML/sfml-3.1.0/lib -lsfml-graphics -lsfml-system -lsfml-window
+LIBS=-L/opt/libs/SFML/sfml-3.1.0/lib -lsfml-graphics -lsfml-system -lsfml-window -lGL
 
 OBJS= console.o dxfExporter.o equalEarthProj.o grid.o icosaTess.o icosahedralProj.o logger.o \
-      main.o noise.o rectTess.o tectonics.o utility.o Mollweide.o
+      main.o noise.o rectTess.o tectonics.o utility.o Mollweide.o glad.o
 
 PROJ=terrainSim
 
@@ -54,6 +54,9 @@ tectonics.o : tectonics.cpp tectonics.h
 
 utility.o : utility.cpp utility.h
 	$(CC) -c $(CCFLAGS) $(CCINCS) utility.cpp -o utility.o
+
+glad.o : ./thirdParty/glad/src/glad.c
+	$(CC) -c $(CCFLAGS) $(CCINCS) ./thirdParty/glad/src/glad.c -o glad.o
 
 clean:
 	rm -f *.*~ *.o $(PROJ)
